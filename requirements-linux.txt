@@ -1,0 +1,6 @@
+# Paquets Python de Sous-titres 2000 sous Linux (installés par lancer.sh dans .venv)
+pysrt
+requests
+python-mpv
+ctranslate2
+sentencepiece

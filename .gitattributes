@@ -1,0 +1,5 @@
+# Fins de ligne : les scripts Linux ne marchent qu'en LF, les .bat sont plus sûrs en CRLF
+* text=auto
+*.sh text eol=lf
+*.bat text eol=crlf
+*.ico binary

@@ -1,0 +1,49 @@
+# --- Données personnelles : ne jamais publier ---
+# Réglages de l'application (peuvent contenir le chemin du fichier de cookies)
+reglages*.json
+# Cookies exportés du navigateur : ils donnent accès aux comptes
+*cookies*.txt
+# Journal des erreurs et liste des vidéos déjà téléchargées
+journal_erreurs*.txt
+_deja_telecharges*.txt
+# Mots de passe et clés, au cas où
+.env
+.env.*
+*.pem
+*.key
+
+# --- Vidéos et sous-titres de travail ---
+_telechargement_*/
+*.mkv
+*.mp4
+*.webm
+*.avi
+*.mp3
+*.srt
+*.part
+
+# --- Fichiers lourds, récupérés ou recréés automatiquement ---
+outils/
+modeles/
+*.exe
+*.dll
+
+# --- Python et Nuitka ---
+__pycache__/
+*.pyc
+.venv/
+*.build/
+*.dist/
+*.onefile-build/
+
+# --- Anciennes versions ---
+old/
+soustitre20002.py
+soustitre20003_avant_*.py
+
+# --- Système et éditeurs ---
+Thumbs.db
+desktop.ini
+.DS_Store
+.vscode/
+.idea/
