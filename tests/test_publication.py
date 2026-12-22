@@ -1,0 +1,105 @@
+"""Préparation de l'archive à publier : sans réseau, avec de faux fichiers."""
+
+import hashlib
+import os
+import unittest
+import zipfile
+from pathlib import Path
+from unittest import mock
+
+import publication
+from tests import AvecDossier
+
+NOM = "mpv-dev-lgpl-x86_64-20261220-git-abc1234567.7z"
+
+
+class FausseReponse:
+    def __init__(self, donnees=None, contenu=b""):
+        self.donnees, self.contenu = donnees, contenu
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        pass
+
+    def raise_for_status(self):
+        pass
+
+    def json(self):
+        return self.donnees
+
+    def iter_content(self, _):
+        yield self.contenu
+
+
+class Publication(AvecDossier):
+    def setUp(self):
+        super().setUp()
+        for nom, valeur in (("DOSSIER", self.dossier), ("DOSSIER_MPV", self.dossier / "mpv-lgpl")):
+            remplacement = mock.patch.object(publication, nom, valeur)
+            remplacement.start()
+            self.addCleanup(remplacement.stop)
+
+    def recuperer(self, dll=b"LGPL", empreinte=None):
+        archive = b"archive"
+        noms = ["mpv-dev-x86_64-20261220-git-abc1234567.7z", "mpv-dev-lgpl-x86_64-v3-20261220-git-abc1234567.7z", NOM,
+                "ffmpeg-lgpl-x86_64-git-1328c5613.7z"]
+        empreinte = empreinte or hashlib.sha256(archive).hexdigest()
+        version = {"tag_name": "2026-12-20-abc1234567", "assets": [
+            {"name": n, "size": 1 << 20, "digest": f"sha256:{empreinte}", "browser_download_url": f"https://x/{n}"}
+            for n in noms]}
+        adresses = []
+
+        def get(url, **_):
+            adresses.append(url)
+            return FausseReponse(version, archive)
+
+        def extraire(_, dossier):
+            (Path(dossier) / publication.DLL).write_bytes(dll)
+
+        with mock.patch("requests.get", get), mock.patch.object(publication, "extraire_7z", extraire), \
+                mock.patch("builtins.print"):
+            publication.recuperer_mpv()
+        return adresses
+
+    def test_libmpv(self):
+        self.assertEqual(self.recuperer()[1], f"https://x/{NOM}")       # ni la GPL, ni la « v3 »
+        self.assertTrue(publication.mpv_prete())
+        texte = (self.dossier / "mpv-lgpl" / publication.PROVENANCE).read_text(encoding="utf-8")
+        self.assertIn("mpv-player/mpv/tree/abc1234567\n", texte)
+        self.assertIn("FFmpeg/FFmpeg/tree/1328c5613\n", texte)
+        self.assertRegex(texte, r"Téléchargée le : \d\d/\d\d/\d{4}\n")
+        self.assertEqual(self.recuperer(), [])      # déjà là : rien n'est retéléchargé
+
+    def test_libmpv_refusee(self):
+        for cas in ({"dll": b"xx --enable-gpl xx"}, {"empreinte": "0" * 64}):
+            with self.subTest(cas=cas), self.assertRaises(publication.Erreur):
+                self.recuperer(**cas)
+            self.assertFalse(publication.mpv_prete())
+
+    def test_archive(self):
+        (self.dossier / "licences").mkdir()
+        self.creer("soustitre20003.py", "README.md", "LICENSE", "reglages.json", "cookies.txt", "licences/LISEZ-MOI.txt")
+        os.utime(self.dossier / "soustitre20003.py", (1, 1))
+        self.creer(publication.EXE)
+        with self.assertRaises(publication.Erreur):         # sans la libmpv LGPL
+            publication.creer_archive("test")
+        self.recuperer()
+        with mock.patch.object(publication, "licences_bibliotheques", return_value=[("bibliotheques/a.txt", b"a")]), \
+                mock.patch("builtins.print"):
+            with zipfile.ZipFile(publication.creer_archive("test")) as z:
+                noms = {n.split("/", 1)[1] for n in z.namelist()}
+        self.assertEqual(noms, {publication.EXE, "README.md", "LICENSE", "licences/LISEZ-MOI.txt",
+                                "licences/libmpv-provenance.txt", "licences/bibliotheques/a.txt"})
+
+    def test_exe_perime(self):
+        self.recuperer()
+        self.creer("README.md", "LICENSE", publication.EXE, "soustitre20003.py")
+        os.utime(self.dossier / publication.EXE, (1, 1))
+        with self.assertRaises(publication.Erreur):
+            publication.creer_archive("test")
+
+
+if __name__ == "__main__":
+    unittest.main()

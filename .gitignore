@@ -28,6 +28,10 @@ modeles/
 *.exe
 *.dll
 
+# --- Publication (créés par compiler.bat) ---
+mpv-lgpl/
+publication/
+
 # --- Python et Nuitka ---
 __pycache__/
 *.pyc

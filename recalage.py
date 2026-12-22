@@ -5,9 +5,8 @@ import re
 from datetime import timedelta
 from pathlib import Path
 
-import pysrt
-
 from commun import a_traduire, encodage_texte, secondes, video_du_srt
+from fichier_srt import ouvrir_srt
 
 
 DERIVE_MIN_DETECTABLE = 0.4  # secondes : en dessous, un étirement entre les ancres = imprécision de saisie
@@ -57,7 +56,7 @@ def duree_lisible(sec):
 def lire_srt(chemin):
     """Ouvre un SRT quel que soit son encodage courant. Renvoie (subs, encodage)."""
     encodage = encodage_texte(Path(chemin).read_bytes())
-    return pysrt.open(str(chemin), encoding=encodage), encodage
+    return ouvrir_srt(chemin, encodage), encodage
 
 
 def calculer_recalage(points):

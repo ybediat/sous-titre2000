@@ -1,20 +1,20 @@
 """Onglet « Recalage » : points relevés, lecteur intégré, enregistrement du SRT recalé."""
 
 import copy
+import threading
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
-
-import pysrt
 
 import journal
 from calage_son import CALME_AVANT, RAYON, trouver_debut
 from commun import EXTENSIONS_VIDEO, WINDOWS, chemin_version, police_mono, secondes
+from fichier_srt import Heure
 from lecteur import charger_mpv, LecteurVideo
 from recalage import (
     CONTEXTE, alerte_points_proches, calculer_recalage, choisir_ancres, choisir_validation, deviner_video,
     format_ecart, format_temps, lire_srt, texte_brut, vlc_time_to_timedelta
 )
-from telechargement import dossier_ffmpeg
+from telechargement import DOSSIER_OUTILS, TAILLE_FFMPEG, dossier_ffmpeg, installer_outils
 from theme import C, bouton_aide, poser_icone
 
 
@@ -33,6 +33,10 @@ class OngletRecalage:
         self.validation_index = None
         self.calages = {}            # point -> (heure relevée, heure calée sur le son)
         self.calages_en_cours = 0    # écoutes du son pas encore finies
+        self.calages_a_faire = []    # (point, heure relevée) à écouter dès que ffmpeg sera installé
+        self.ffmpeg_refuse = False   # refusé par l'utilisateur : on ne redemande pas avant le prochain lancement
+        self.ffmpeg_en_cours = False
+        self.arret_ffmpeg = threading.Event()
         self._verif_en_attente = False
         self.candidats = []          # par point : indices des sous-titres possibles (meilleur d'abord)
         self.choix = []              # par point : rang du candidat retenu
@@ -341,8 +345,8 @@ class OngletRecalage:
         # appliquerait le décalage deux fois)
         subs = copy.deepcopy(self.subs)
         for sub in subs:
-            sub.start = pysrt.SubRipTime.from_ordinal(round(max(0.0, secondes(sub.start) * scale + offset) * 1000))
-            sub.end = pysrt.SubRipTime.from_ordinal(round(max(0.0, secondes(sub.end) * scale + offset) * 1000))
+            sub.start = Heure(round(max(0.0, secondes(sub.start) * scale + offset) * 1000))
+            sub.end = Heure(round(max(0.0, secondes(sub.end) * scale + offset) * 1000))
         # Ce qui tombe entièrement avant le début de la vidéo s'empilait à 00:00:00 : retiré
         gardes = [sub for sub in subs if sub.end.ordinal > 0]
         retires = len(subs) - len(gardes)
@@ -392,9 +396,12 @@ class OngletRecalage:
             video = Path(choisi)
         self.video = video
         self.video_srt = self.file_path.name
+        installer_ffmpeg = self._demander_ffmpeg()      # avant d'ouvrir : la question ne coupe pas le film
         try:
             self.lecteur = LecteurVideo(self, mpv, video)
             self.root.iconify()     # tout le recalage se fait dans le lecteur
+            if installer_ffmpeg:
+                self._installer_ffmpeg()
         except Exception as e:
             self.lecteur = None
             journal.noter("Ouverture du lecteur", e)
@@ -432,14 +439,63 @@ class OngletRecalage:
         s'affiche tout de suite, et la réponse arrive par _msg_calage."""
         ffmpeg, piste = dossier_ffmpeg(), self.lecteur.piste_audio()
         rayon = self._rayon_de_calage(k)
-        if ffmpeg is None or piste is None:     # ffmpeg jamais installé, vidéo muette…
+        if piste is None:       # vidéo muette
             return
         self.calages_en_cours += 1
+        if ffmpeg is None:
+            if self.ffmpeg_en_cours:
+                self.calages_a_faire.append((k, self.ancres_nouvelles[k]))
+            self.messages.put(("calage", k, self.ancres_nouvelles[k], None, "pas de ffmpeg"))
+            return
         if not rayon:
             self.messages.put(("calage", k, self.ancres_nouvelles[k], None, "pas de silence"))
             return
         self._lancer_fil(self._travail_calage, ffmpeg, self.lecteur.video, k, self.ancres_nouvelles[k], piste,
                          rayon, self.lecteur.origine_du_temps())
+
+    def _demander_ffmpeg(self):
+        """Vrai s'il faut installer ffmpeg et que l'utilisateur est d'accord. Sans lui, le son ne peut pas
+        être écouté : cela arrive au premier lancement, dans un dossier tout neuf."""
+        if self.ffmpeg_refuse or self.ffmpeg_en_cours or dossier_ffmpeg() is not None:
+            return False
+        accord = messagebox.askyesno(
+            "Caler sur le début des phrases",
+            "Pour caler les sous-titres sur le début exact des phrases, l'application écoute le son de la vidéo "
+            f"avec ffmpeg, qui n'est pas encore installé.\n\nLe télécharger depuis GitHub ({TAILLE_FFMPEG}, une seule "
+            f"fois) ? Il sera rangé dans :\n{DOSSIER_OUTILS}\n\nVous pourrez commencer le recalage pendant ce temps. "
+            "Si vous refusez, le recalage marche aussi, avec les heures que vous relevez.")
+        self.ffmpeg_refuse = not accord
+        return accord
+
+    def _installer_ffmpeg(self):
+        self.ffmpeg_en_cours = True
+        self._statut("Installation de ffmpeg en cours : vous pouvez commencer.", "info")
+        self._lancer_fil(self._travail_ffmpeg)
+
+    def _travail_ffmpeg(self):
+        """(Thread) Installe ffmpeg pendant que l'utilisateur relève ses points."""
+        erreur = None
+        try:
+            with self._outils_reserves(self.arret_ffmpeg):
+                installer_outils(lambda texte: None, self.arret_ffmpeg, besoin_ytdlp=False)
+        except Exception as e:
+            erreur = e
+            if not self._quitte:
+                journal.noter("Installation de ffmpeg pour le calage", e)
+        self.messages.put(("ffmpeg_calage", erreur))
+
+    def _msg_ffmpeg_calage(self, erreur):
+        self.ffmpeg_en_cours = False
+        a_faire, self.calages_a_faire = self.calages_a_faire, []
+        if erreur is not None:
+            self._statut("ffmpeg n'a pas pu être installé : les heures relevées sont gardées telles quelles.", "erreur")
+            return
+        self._statut("ffmpeg est prêt : les points seront calés sur le début des phrases.", "ok")
+        if self.lecteur is None or self.lecteur.mode != "points":      # à la vérification, plus rien ne bouge
+            return
+        for k, t in a_faire:        # points relevés pendant l'installation, s'ils n'ont pas changé depuis
+            if k < len(self.ancres_nouvelles) and self.ancres_nouvelles[k] == t:
+                self._caler_sur_le_son(k)
 
     def _rayon_de_calage(self, k):
         """Jusqu'où chercher le début de la réplique du point k (secondes) ; 0 si elle ne vient pas après un
@@ -468,7 +524,8 @@ class OngletRecalage:
 
     def _msg_calage(self, k, t, trouve, lu=True):
         """trouve : heure du début de la voix, ou None ; lu : le son a pu être écouté,
-        ou « pas de silence » s'il ne servait à rien de l'écouter."""
+        ou « pas de silence » s'il ne servait à rien de l'écouter,
+        ou « pas de ffmpeg »."""
         self.calages_en_cours -= 1
         # Le point a pu changer pendant l'écoute (autre relevé, autre sous-titre, autre fichier, heure en
         # train d'être tapée)
@@ -478,6 +535,12 @@ class OngletRecalage:
             return
         if not lu:
             self._statut(f"Point {k + 1} : le son de la vidéo n'a pas pu être lu. L'heure relevée est gardée.", "info")
+        elif lu == "pas de ffmpeg":
+            if self.ffmpeg_en_cours:
+                texte = "il sera calé sur le son dès que ffmpeg sera installé."
+            else:
+                texte = "ffmpeg n'est pas installé, le son n'a pas pu être écouté. L'heure relevée est gardée."
+            self._statut(f"Point {k + 1} : {texte}", "info")
         elif lu == "pas de silence":
             self._statut(f"Point {k + 1} : cette réplique ne vient pas après un silence, son début ne s'entend pas. "
                          "L'heure relevée est gardée.", "info")

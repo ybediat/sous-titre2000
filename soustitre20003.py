@@ -22,6 +22,7 @@ Organisation (fichiers à garder ensemble, dans le même dossier) :
 - lecteur.py         le lecteur vidéo intégré (mpv)
 - theme.py           l'apparence : couleurs, style ttk, icônes, infobulles
 - recalage.py        logique du recalage (sans interface)
+- fichier_srt.py     lecture et écriture des SRT (sans interface)
 - calage_son.py      début exact d'une réplique d'après le son (sans interface)
 - traduction.py      logique de la traduction (sans interface)
 - telechargement.py  logique du téléchargement et des vidéos locales : yt-dlp, ffmpeg, MKV (sans interface)
@@ -217,7 +218,8 @@ class SubtitleToolApp(OngletRecalage, OngletTraduction, OngletTelechargement, On
         self._quitte = True
         self.root.withdraw()    # la fenêtre disparaît tout de suite ; le ménage se fait derrière
         fin = time.monotonic() + 6
-        for arret in (self.arret, self.arret_dl, self.file_dl.arret, self.arret_loc, self.file_loc.arret):
+        for arret in (self.arret, self.arret_dl, self.file_dl.arret, self.arret_loc, self.file_loc.arret,
+                      self.arret_ffmpeg):
             arret.set()
         # yt-dlp et ffmpeg ne doivent pas continuer seuls. Chacun est coupé dans son fil : taskkill peut
         # prendre plusieurs secondes, et la fermeture restait figée pendant ce temps

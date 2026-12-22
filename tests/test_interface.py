@@ -87,6 +87,63 @@ class Interface(AvecDossier):
         self.assertEqual(self.app._rayon_de_calage(0), 0)
         self.assertEqual(self.app._rayon_de_calage(1), 1)
 
+    # --- ffmpeg absent (premier lancement dans un dossier neuf) ---
+    def sans_ffmpeg(self):
+        self.ouvrir_deux_points()
+        self.app.calages_en_cours = 0
+        self.app.ffmpeg_refuse = self.app.ffmpeg_en_cours = False
+        self.app.calages_a_faire = []
+        self.app.lecteur = mock.Mock(piste_audio=lambda: 0, origine_du_temps=lambda: 0.0,
+                                     video="film.mkv", mode="points")
+        self.addCleanup(setattr, self.app, "lecteur", None)
+        absent = mock.patch("onglet_recalage.dossier_ffmpeg", return_value=None)
+        self.dossier_ffmpeg = absent.start()
+        self.addCleanup(absent.stop)
+
+    def vider_messages(self):
+        while not self.app.messages.empty():
+            genre, *args = self.app.messages.get_nowait()
+            getattr(self.app, f"_msg_{genre}")(*args)
+
+    def test_ffmpeg_refuse_est_dit(self):
+        self.sans_ffmpeg()
+        with mock.patch("tkinter.messagebox.askyesno", return_value=False) as question:
+            self.assertFalse(self.app._demander_ffmpeg())
+            self.assertFalse(self.app._demander_ffmpeg())
+        question.assert_called_once()       # une seule fois par lancement
+        self.app._caler_sur_le_son(0)
+        self.vider_messages()
+        self.assertIn("ffmpeg n'est pas installé", self.app.lbl_statut.cget("text"))
+        self.assertEqual((self.app.ancres_nouvelles[0], self.app.calages_en_cours), (20.4, 0))
+
+    def test_ffmpeg_installe_pendant_le_releve(self):
+        self.sans_ffmpeg()
+        self.app.ffmpeg_en_cours = True
+        self.app._caler_sur_le_son(0)
+        self.app._caler_sur_le_son(1)
+        self.vider_messages()
+        self.assertEqual(self.app.ancres_nouvelles[:2], [20.4, 30.0])
+        self.app.ancres_nouvelles[1] = 31.0         # changé entre-temps : ne plus y toucher
+        self.dossier_ffmpeg.return_value = self.dossier
+        with mock.patch("onglet_recalage.trouver_debut", return_value=20.0) as ecoute, \
+                mock.patch.object(self.app, "_rayon_de_calage", return_value=1.0), \
+                mock.patch.object(self.app, "_lancer_fil", side_effect=lambda cible, *args: cible(*args)), \
+                mock.patch("onglet_recalage.installer_outils"):
+            self.app._travail_ffmpeg()
+            self.vider_messages()
+        ecoute.assert_called_once()
+        self.assertEqual(self.app.ancres_nouvelles[:2], [20.0, 31.0])
+        self.assertEqual((self.app.calages_en_cours, self.app.ffmpeg_en_cours), (0, False))
+
+    def test_ffmpeg_installation_ratee(self):
+        self.sans_ffmpeg()
+        self.app.ffmpeg_en_cours = True
+        with mock.patch("onglet_recalage.installer_outils", side_effect=OSError("réseau")):
+            self.app._travail_ffmpeg()
+        self.vider_messages()
+        self.assertIn("n'a pas pu être installé", self.app.lbl_statut.cget("text"))
+        self.assertFalse(self.app.ffmpeg_en_cours)
+
     def test_points_contradictoires(self):
         self.app.ouvrir_srt(self.dossier / "A.en.srt")
         self.assertIsNone(self.app.appliquer_recalage(0.0, 5.26))
