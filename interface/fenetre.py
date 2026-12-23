@@ -90,6 +90,8 @@ class Fenetre(QMainWindow):
         self.titre.setMinimumWidth(60)
         d.addWidget(self.b_retour)
         d.addWidget(self.titre)
+        self.b_traduire = bouton("Traduire", lambda: self.etabli.traduire(), "principal", "Traduire les sous-titres de ce film")
+        d.addWidget(self.b_traduire)
         # Les messages vivent ici : par-dessus la vidéo, ils seraient cachés par elle
         self.message = texte("")
         self.message.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
@@ -162,7 +164,13 @@ class Fenetre(QMainWindow):
         self.titre.setToolTip(titre)
         self.b_retour.setVisible(retour is not None)
         self.b_retour.setText(retour or "")
+        self.maj_traduire()
         self.setWindowTitle(NOM if ecran is self.accueil else f"{titre} - {NOM}")
+
+    def maj_traduire(self):
+        """« Traduire » dans l'en-tête : dès qu'un film ouvert a des sous-titres."""
+        film = self.etabli.film
+        self.b_traduire.setVisible(self.ecrans.currentWidget() is self.etabli and film is not None and bool(film.pistes))
 
     def aller_accueil(self):
         self.etabli.quitter()
@@ -272,7 +280,10 @@ class Fenetre(QMainWindow):
         uniques = list({f.id: f for f in films}.values())
         self.accueil.adresse.clear()
         if len(uniques) == 1 and self.ecrans.currentWidget() is self.accueil:
-            self.ouvrir(uniques[0])
+            if videos:
+                self.ouvrir(uniques[0])
+            else:       # un SRT seul : on vient d'abord le traduire ; « Recaler » est sur la page
+                self.traduire(uniques, {uniques[0].id: str(srts[-1])})
         else:
             if self.ecrans.currentWidget() is self.accueil:
                 self.accueil.montrer()

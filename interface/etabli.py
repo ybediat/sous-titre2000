@@ -652,6 +652,12 @@ class Etabli(QWidget):
         self._tetes()
         self._dessiner()
         self.inspecteur()
+        self.app.maj_traduire()
+
+    def traduire(self):
+        """La piste choisie dans le ruban, sinon la mieux placée pour être traduite."""
+        p = self.piste()
+        self.app.traduire([self.film], {self.film.id: p.chemin} if p else None)
 
     def _dessiner(self):
         fin = self._fin()
@@ -856,7 +862,6 @@ class Etabli(QWidget):
                 d.addWidget(texte("L'ancien fichier est toujours dans le dossier.", "doux"))
             d.addWidget(bouton("Recaler encore" if p.etat == RECALE else "Recaler quand même", self.recaler_encore))
         d.addWidget(trait())
-        d.addWidget(bouton("Traduire cette piste", lambda: self.app.traduire([f], {f.id: p.chemin})))
         if f.video:
             d.addWidget(bouton("Assembler le MKV", lambda: self.app.assembler(f)))
         d.addWidget(bouton("Trier et renuméroter", self.trier, "lien",

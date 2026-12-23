@@ -329,7 +329,7 @@ class LigneFilm(QFrame):
         d.addWidget(c)
         d.addWidget(Affiche(app, f))
         milieu = colonne(espace=5)
-        titre = bouton(f.titre, lambda: app.ouvrir(f), "titre")
+        titre = bouton(f.titre, lambda: app.ouvrir(f) if f.video or absent else app.traduire([f]), "titre")
         titre.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         titre.setToolTip(str(f.principal()))
         i = f.infos
@@ -354,12 +354,16 @@ class LigneFilm(QFrame):
         d.addLayout(milieu, 1)
         mots, action = ("Ouvrir", "ouvrir") if absent else f.a_faire()
         d.addWidget(bouton(mots, lambda: app.faire(f, action), None if mots == "Ouvrir" else "principal"))
+        # Traduire et recaler sont toujours à portée, quelle que soit la suite conseillée
+        if f.pistes and not absent:
+            if action != "traduire":
+                d.addWidget(bouton("Traduire", lambda: app.traduire([f])))
+            elif not f.video:
+                d.addWidget(bouton("Recaler", lambda: app.ouvrir(f)))
         plus = bouton("⋯", None, "outil", "Autres actions")
         plus.setAccessibleName(f"Autres actions pour {f.titre}")
         menu = QMenu(plus)
         menu.addAction("Ouvrir le dossier", lambda: montrer_fichier(f.principal()))
-        if f.pistes and not absent:
-            menu.addAction("Traduire", lambda: app.traduire([f]))
         if f.video and not absent:
             menu.addAction("Assembler le MKV", lambda: app.assembler(f))
         menu.addSeparator()

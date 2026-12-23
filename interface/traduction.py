@@ -4,13 +4,13 @@ import copy
 from pathlib import Path
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QScrollArea, QSizePolicy, QWidget
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLineEdit, QScrollArea, QSizePolicy, QWidget
 
 import journal
 from bibliotheque import EN_PHASE, JAMAIS
 from commun import LANGUAGES, a_traduire, normaliser
 from recalage import lire_srt, texte_brut
-from telechargement import NOMS_LANGUES, nom_langue
+from telechargement import nom_langue
 from traduction import (
     COMMANDE_INSTALLATION, DOSSIER_MODELES, HORS_LIGNE_DISPONIBLE, MOTEUR_GOOGLE, MOTEUR_HORS_LIGNE, analyser_noms,
     attribuer_sorties, deviner_genres, exemples_noms, modeles_manquants, semble_allemand
@@ -46,29 +46,37 @@ class Traduction(QWidget):
         self.refaire_existantes = False
         self._numero = 0
         d = colonne(self, 0, 0)
+        # Titre et boutons hors du défilement : « Lancer » reste sous les yeux, quelle que soit la longueur de la page
+        haut = QFrame()
+        haut.setObjectName("ligne")
+        self.d_haut = self._colonne_centree(haut, (28, 22, 28, 16), 12)
+        d.addWidget(haut)
         zone = QScrollArea()
         zone.setWidgetResizable(True)
         zone.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.page = QWidget()
         zone.setWidget(self.page)
         d.addWidget(zone)
-        dehors = QHBoxLayout(self.page)
-        dehors.setContentsMargins(28, 26, 28, 40)
+        self.d = self._colonne_centree(self.page, (28, 20, 28, 40), 18)
+
+    @staticmethod
+    def _colonne_centree(parent, marges, espace):
+        dehors = QHBoxLayout(parent)
+        dehors.setContentsMargins(*marges)
         dehors.addStretch(1)
         interieur = QWidget()
         interieur.setMaximumWidth(1100)
         interieur.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         dehors.addWidget(interieur, 1000)
         dehors.addStretch(1)
-        self.d = colonne(interieur, 0, 18)
+        return colonne(interieur, 0, espace)
 
     # ------------------------------------------------------------------ Ouverture
     def ouvrir(self, films, sources=None):
         self.films = [f for f in films if f.pistes]
         self.sources = {f.id: (sources or {}).get(f.id) or self._source_conseillee(f).chemin for f in self.films}
         presentes = [{p.code.partition("-")[0] for p in f.pistes} for f in self.films]
-        ordre = sorted(NOMS_LANGUES, key=lambda c: c != "fr")
-        manque = next((c for c in ordre if any(c not in p for p in presentes)), None)
+        manque = next((c for c in ("fr", "en") if any(c not in p for p in presentes)), None)
         self.cibles = {manque} if manque else set()
         self.refaire_existantes = False
         self.noms = []
@@ -92,14 +100,17 @@ class Traduction(QWidget):
         self._numero += 1
         numero = self._numero
         sources = [(self.sources[f.id], self._code(f)) for f in self.films]
+        illisibles = []
 
         def travail():
             lus, trouves = {}, {}
+            illisibles.clear()
             for chemin, code in sources:
                 try:
                     subs = lus[chemin] = lire_srt(chemin)[0]
                 except Exception as e:
                     journal.noter(f"Lecture de {chemin}", e)
+                    illisibles.append(Path(chemin).name)
                     continue
                 if code == "de" or (code == "auto" and semble_allemand(subs)):
                     continue            # en allemand, tous les noms communs ont une majuscule
@@ -119,13 +130,15 @@ class Traduction(QWidget):
             self.noms = [*gardes.values(), *(n for n in trouves.values() if n.nom not in gardes)]
             self.noms.sort(key=lambda n: (not n.coche, normaliser(n.nom)))
             self._construire()
+            if illisibles:
+                self.app.dire(f"Illisible : {', '.join(illisibles)}", erreur=True)
         en_fond(travail, fini)
 
     # ------------------------------------------------------------------ Page
     def _construire(self):
         vider(self.d)
         d, seul = self.d, self.films[0] if len(self.films) == 1 else None
-        d.addWidget(texte(f"Traduire {seul.titre}" if seul else f"Traduire {len(self.films)} films à la suite", "page"))
+        self._refaire_haut()
         if seul is None:
             d.addWidget(texte(", ".join(f.titre for f in self.films), "doux"))
         gauche, droite = colonne(espace=10), colonne(espace=8)
@@ -182,11 +195,6 @@ class Traduction(QWidget):
             droite.addWidget(texte("Aucun nom trouvé pour l'instant.", "doux"))
         droite.addStretch(1)
 
-        # --- Lancer ---
-        self.d_bas = colonne(espace=10)
-        d.addLayout(self.d_bas)
-        self._refaire_bas()
-
     def _ligne_nom(self, n):
         w = QWidget()
         d = QHBoxLayout(w)
@@ -211,16 +219,32 @@ class Traduction(QWidget):
         d.addWidget(genre)
         return w
 
-    def _refaire_bas(self):
-        vider(self.d_bas)
+    def _refaire_haut(self):
+        """Titre, « Lancer » et « Annuler », en haut à gauche."""
+        vider(self.d_haut)
+        seul = self.films[0] if len(self.films) == 1 else None
+        self.d_haut.addWidget(texte(f"Traduire {seul.titre}" if seul else f"Traduire {len(self.films)} films à la suite",
+                                    "page"))
         existantes, n = self._deja_traduites(), len(self._taches())
+        boutons = []
         if existantes:
-            self.d_bas.addWidget(case(f"Refaire aussi {pluriel(existantes, 'traduction qui existe', 'traductions qui existent')}"
-                                      " déjà", self.refaire_existantes, self._refaire_aussi))
+            boutons.append(case(f"Refaire aussi {pluriel(existantes, 'traduction qui existe', 'traductions qui existent')}"
+                                " déjà", self.refaire_existantes, self._refaire_aussi))
         lancer = bouton(f"Lancer {pluriel(n, 'traduction')}" if n else
                         "Déjà traduit dans ces langues" if self.cibles else "Choisissez une langue", self.lancer, "principal")
         lancer.setEnabled(bool(n))
-        self.d_bas.addLayout(ligne(lancer, bouton("Annuler", self.app.retour), None))
+        boutons[:0] = [lancer, bouton("Annuler", self.app.retour)]
+        if seul is not None:
+            boutons.insert(2, bouton("Recaler ces sous-titres", self.recaler, bulle="Les mettre en phase avec la vidéo"))
+        self.d_haut.addWidget(en_flot(*boutons))
+
+    def recaler(self):
+        """Passe à l'établi, sur la piste choisie ici."""
+        f = self.films[0]
+        chemin = self.sources[f.id]
+        self.app.ouvrir(f)
+        if chemin in self.app.etabli.sessions:
+            self.app.etabli.choisir(chemin)
 
     # ------------------------------------------------------------------ Choix
     def _changer_source(self, f, chemin):
@@ -246,7 +270,7 @@ class Traduction(QWidget):
 
     def _refaire_aussi(self, oui):
         self.refaire_existantes = oui
-        self._refaire_bas()
+        self._refaire_haut()
 
     def _ajouter_nom(self):
         tous = [s for subs in self.subs.values() for s in subs]

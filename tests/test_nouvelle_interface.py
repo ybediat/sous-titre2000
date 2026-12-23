@@ -83,6 +83,10 @@ class Ecrans(AvecDossier):
     def test_recaler_sans_video(self):
         self.f.ajouter_fichiers([self.srt()])
         e = self.f.etabli
+        self.assertIs(self.f.ecrans.currentWidget(), self.f.traduction)     # un SRT ouvert : la traduction d'abord
+        self.assertTrue(self.f.b_traduire.isHidden())
+        self.f.traduction.recaler()
+        self.assertFalse(self.f.b_traduire.isHidden())
         self.assertIs(self.f.ecrans.currentWidget(), e)
         s, i = e.session(), e.cible
         e.poser_saisie("n'importe quoi")

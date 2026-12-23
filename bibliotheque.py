@@ -148,7 +148,7 @@ class Film:
     def a_faire(self):
         """(texte du bouton, action) : la suite logique pour ce film."""
         if not self.video:
-            return "Recaler", "ouvrir"
+            return "Traduire", "traduire"
         if not self.pistes:
             return "Ouvrir", "ouvrir"
         francais = [p for p in self.pistes if p.code.partition("-")[0] == LANGUE_UTILISATEUR]
