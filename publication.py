@@ -1,7 +1,7 @@
 """Prépare la version à publier. Lancé par compiler.bat, sous Windows ; ne fait pas partie de l'application.
 
     python publication.py mpv              récupère une libmpv sous licence LGPL, à inclure dans l'exe
-    python publication.py zip 3.1-beta1    range l'exe et toutes les licences dans une archive
+    python publication.py zip 0.1.0        range l'exe et toutes les licences dans une archive
 
 Pourquoi une libmpv particulière : la version courante (celle de Stremio, par exemple) est sous GPL,
 incompatible avec les bibliothèques d'Intel qu'utilise la traduction hors ligne."""

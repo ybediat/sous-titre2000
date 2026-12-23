@@ -1190,6 +1190,41 @@ def srt_en_utf8(chemin, dossier, rang):
     return copie
 
 
+# Miniatures qu'un MKV peut porter en pièce jointe : codec → (extension, type)
+IMAGES_JOINTES = {"mjpeg": ("jpg", "image/jpeg"), "png": ("png", "image/png"), "gif": ("gif", "image/gif"),
+                  "bmp": ("bmp", "image/bmp"), "tiff": ("tiff", "image/tiff"), "webp": ("webp", "image/webp")}
+
+
+def extraire_miniatures(ffmpeg, video, dossier, arret):
+    """Miniatures de `video` (pochette d'un MKV, jaquette d'un MP4), copiées dans `dossier` sans être
+    réencodées : ([(image, nom, type)], nombre d'autres pièces jointes, comme les polices).
+    Une miniature illisible est laissée de côté : elle ne doit pas empêcher de traiter la vidéo."""
+    sonde = [ffmpeg / nom_outil("ffprobe"), "-v", "error", "-show_entries",
+             "stream=index,codec_type,codec_name:stream_disposition=attached_pic:stream_tags=filename",
+             "-of", "default=nw=1", video]
+    flux = []
+    for l in executer(sonde, arret)[1]:
+        cle, _, valeur = l.strip().partition("=")
+        if cle == "index":
+            flux.append({})
+        if flux:
+            flux[-1][normaliser(cle)] = valeur
+    images = []
+    for f in flux:
+        if f.get("disposition:attached_pic") != "1" or f.get("codec_name") not in IMAGES_JOINTES:
+            continue
+        extension, genre = IMAGES_JOINTES[f["codec_name"]]
+        image = Path(dossier) / f"miniature_{len(images)}.{extension}"
+        code, lignes = executer([ffmpeg / nom_outil("ffmpeg"), "-hide_banner", "-nostdin", "-y", "-loglevel", "error",
+                                 "-i", video, "-map", f"0:{f['index']}", "-c", "copy", "-frames:v", "1",
+                                 "-f", "image2", "-update", "1", image], arret)
+        if code == 0 and image.exists() and image.stat().st_size:
+            images.append((image, f.get("tag:filename") or f"cover.{extension}", genre))
+        else:
+            journal.noter("Miniature non reprise", "\n".join(lignes[-15:]))
+    return images, sum(f.get("codec_type") == "attachment" for f in flux)
+
+
 def traiter_video_locale(ffmpeg, video, infos, sous_titres, arret, encodage=None, avancement=None, info=None):
     """Nouveau MKV à côté de `video` : ses pistes (vidéo recompressée si `encodage`), plus les SRT
     [(chemin, code, libellé)] ajoutés après les sous-titres déjà présents. info(texte) : annonce une étape.
@@ -1209,11 +1244,15 @@ def traiter_video_locale(ffmpeg, video, infos, sous_titres, arret, encodage=None
            "-fflags", "+genpts", "-i", video]
     for k, (chemin, _, _) in enumerate(sous_titres):
         cmd += ["-i", srt_en_utf8(chemin, convertis.name, k)]
-    # 0:V (majuscule) : les vraies vidéos, sans la jaquette d'un MP4 qu'on ne doit pas réencoder
+    # 0:V (majuscule) : les vraies vidéos, sans la miniature, qu'on ne doit pas réencoder. ffmpeg la relit
+    # comme une piste vidéo, même jointe à un MKV : elle est donc extraite, puis jointe de nouveau
     cmd += ["-map", "0:V?", "-map", "0:a?", "-map", "0:s?"]
     for k in range(len(sous_titres)):
         cmd += ["-map", f"{k + 1}:0"]
     cmd += ["-map", "0:t?", "-c", "copy"]
+    miniatures, nb_jointes = extraire_miniatures(ffmpeg, video, convertis.name, arret)
+    for k, (image, nom, genre) in enumerate(miniatures, nb_jointes):     # après les polices (0:t)
+        cmd += ["-attach", image, f"-metadata:s:t:{k}", f"mimetype={genre}", f"-metadata:s:t:{k}", f"filename={nom}"]
     for k, piste in enumerate(existants):
         if piste.codec in SOUS_TITRES_A_CONVERTIR:
             cmd += [f"-c:s:{k}", "srt"]

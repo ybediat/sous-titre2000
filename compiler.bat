@@ -14,7 +14,7 @@ rem    - icone.ico (icone de l'exe), a cote de ce .bat
 rem  Nuitka est installe / mis a jour automatiquement ci-dessous.
 rem
 rem  A la fin, le dossier "publication" contient l'archive a mettre en ligne :
-rem  l'exe et toutes les licences. Son nom vient de PUBLICATION, ci-dessous.
+rem  l'exe et toutes les licences. Son nom vient de VERSION, ci-dessous.
 rem
 rem  Duree : 8 a 15 minutes. Le dossier "modeles" doit rester a cote de l'exe.
 rem  Taille : ~70 Mo au lieu de ~37 Mo (la DLL fait 118 Mo, compressee dans l'exe).
@@ -24,8 +24,7 @@ cd /d "%~dp0"
 
 set SOURCE=soustitre20003.py
 set SORTIE=SousTitres2000.exe
-set VERSION=3.1
-set PUBLICATION=3.1-beta1
+set VERSION=0.1.0
 
 echo.
 echo [1/5] Installation / mise a jour de Nuitka...
@@ -71,7 +70,7 @@ if errorlevel 1 goto erreur
 
 echo.
 echo [5/5] Archive a publier...
-python publication.py zip %PUBLICATION%
+python publication.py zip %VERSION%
 if errorlevel 1 goto erreur
 
 echo.
