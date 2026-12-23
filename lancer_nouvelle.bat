@@ -1,5 +1,5 @@
 @echo off
-rem Lance la nouvelle interface sans la compiler (la premiere fois : installe PySide6, environ 80 Mo)
+rem Lance la nouvelle interface sans la compiler (la premiere fois : installe PySide6, environ 80 Mo, et le lecteur video)
 setlocal
 cd /d "%~dp0"
 python -c "import PySide6.QtWidgets" 2>nul
@@ -10,6 +10,11 @@ if errorlevel 1 (
 )
 python -c "import requests; import importlib.util as u; assert u.find_spec('mpv')" 2>nul
 if errorlevel 1 python -m pip install requests python-mpv
+rem Lecteur video : libmpv-2.dll, la meme que pour la compilation (une seule fois)
+if not exist "mpv-lgpl\libmpv-2.dll" (
+    echo Recuperation du lecteur video...
+    python publication.py mpv
+)
 rem pythonw : pas de fenetre noire. Les erreurs vont dans journal_erreurs.txt
 start "" pythonw soustitres2000.py %*
 exit /b 0
