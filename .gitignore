@@ -6,6 +6,10 @@ reglages*.json
 # Journal des erreurs et liste des vidéos déjà téléchargées
 journal_erreurs*.txt
 _deja_telecharges*.txt
+# Liste « Mes films » (chemins des fichiers) et dessins du son gardés par la nouvelle interface
+films*.json
+films.tmp
+cache/
 # Mots de passe et clés, au cas où
 .env
 .env.*
