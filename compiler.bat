@@ -25,8 +25,12 @@ set SORTIE=SousTitres2000.exe
 set VERSION=0.1.0
 
 echo.
-echo [1/5] Installation / mise a jour de Nuitka et PySide6...
-python -m pip install --upgrade nuitka zstandard PySide6-Essentials -q
+echo [1/5] Mise a jour de Nuitka, installation de PySide6 s'il manque...
+python -m pip install --upgrade nuitka zstandard -q
+if errorlevel 1 goto erreur
+rem PySide6 : installe seulement s'il manque. Le mettre a jour a moitie derangerait le PySide6 complet d'autres projets
+python -c "import PySide6.QtWidgets" 2>nul
+if errorlevel 1 python -m pip install PySide6-Essentials -q
 if errorlevel 1 goto erreur
 
 echo.
