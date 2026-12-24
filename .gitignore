@@ -15,7 +15,7 @@ cache/
 .env.*
 *.pem
 *.key
-
+cache/
 # --- Vidéos et sous-titres de travail ---
 _telechargement_*/
 *.mkv
