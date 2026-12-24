@@ -78,10 +78,17 @@ class Publication(AvecDossier):
                 self.recuperer(**cas)
             self.assertFalse(publication.mpv_prete())
 
+    def creer_projet(self, *autres):
+        """Les fichiers du projet, plus vieux que l'exe."""
+        (self.dossier / "interface" / "polices").mkdir(parents=True)
+        code = ("soustitres2000.py", "interface/fenetre.py", "interface/polices/OFL.txt")
+        self.creer(*code, "README.md", "LICENSE", *autres)
+        for f in code:
+            os.utime(self.dossier / f, (10**9, 10**9))
+
     def test_archive(self):
         (self.dossier / "licences").mkdir()
-        self.creer("soustitre20003.py", "README.md", "LICENSE", "reglages.json", "cookies.txt", "licences/LISEZ-MOI.txt")
-        os.utime(self.dossier / "soustitre20003.py", (1, 1))
+        self.creer_projet("reglages.json", "cookies.txt", "licences/LISEZ-MOI.txt")
         self.creer(publication.EXE)
         with self.assertRaises(publication.Erreur):         # sans la libmpv LGPL
             publication.creer_archive("test")
@@ -90,15 +97,18 @@ class Publication(AvecDossier):
                 mock.patch("builtins.print"):
             with zipfile.ZipFile(publication.creer_archive("test")) as z:
                 noms = {n.split("/", 1)[1] for n in z.namelist()}
-        self.assertEqual(noms, {publication.EXE, "README.md", "LICENSE", "licences/LISEZ-MOI.txt",
+        self.assertEqual(noms, {publication.EXE, "README.md", "LICENSE", "licences/LISEZ-MOI.txt", "licences/Archivo-OFL.txt",
                                 "licences/libmpv-provenance.txt", "licences/bibliotheques/a.txt"})
 
     def test_exe_perime(self):
         self.recuperer()
-        self.creer("README.md", "LICENSE", publication.EXE, "soustitre20003.py")
-        os.utime(self.dossier / publication.EXE, (1, 1))
-        with self.assertRaises(publication.Erreur):
-            publication.creer_archive("test")
+        self.creer_projet(publication.EXE)
+        for modifie in ("soustitres2000.py", "interface/fenetre.py"):
+            os.utime(self.dossier / publication.EXE, (11 * 10**8, 11 * 10**8))
+            os.utime(self.dossier / modifie, (12 * 10**8, 12 * 10**8))
+            with self.subTest(modifie=modifie), self.assertRaisesRegex(publication.Erreur, "recompilez"):
+                publication.creer_archive("test")
+            os.utime(self.dossier / modifie, (10**9, 10**9))
 
 
 if __name__ == "__main__":

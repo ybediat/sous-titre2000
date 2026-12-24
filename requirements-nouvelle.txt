@@ -1,3 +1,0 @@
-# Paquets Python de la nouvelle interface
--r requirements-linux.txt
-PySide6-Essentials

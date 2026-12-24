@@ -32,7 +32,7 @@ RE_FFMPEG = re.compile(r"ffmpeg-lgpl-x86_64-git-([0-9a-f]+)\.7z")
 
 # Bibliothèques Python incluses dans l'exe ; les facultatives ne sont peut-être pas installées
 BIBLIOTHEQUES = ("requests", "urllib3", "certifi", "idna", "charset-normalizer", "ctranslate2", "numpy", "PyYAML",
-                 "sentencepiece", "python-mpv", "nuitka")
+                 "sentencepiece", "python-mpv", "PySide6-Essentials", "shiboken6", "nuitka")
 FACULTATIVES = ("chardet",)
 RE_LICENCE = re.compile(r"(licen[cs]e|copying|notice)", re.I)
 
@@ -154,7 +154,8 @@ def creer_archive(version):
     exe = DOSSIER / EXE
     if not exe.exists():
         raise Erreur(f"{EXE} n'existe pas : la compilation a échoué ?")
-    if any(p.stat().st_mtime > exe.stat().st_mtime for p in DOSSIER.glob("*.py") if p.name != "publication.py"):
+    code = [p for p in DOSSIER.glob("*.py") if p.name != "publication.py"] + list((DOSSIER / "interface").rglob("*.*"))
+    if any(p.stat().st_mtime > exe.stat().st_mtime for p in code if "__pycache__" not in p.parts):
         raise Erreur(f"{EXE} est plus ancien que le code : recompilez avant de publier.")
     if not mpv_prete():
         raise Erreur("libmpv LGPL absente : cet exe ne doit pas être publié.")
@@ -168,6 +169,7 @@ def creer_archive(version):
             z.write(DOSSIER / f, f"{nom}/{f}")
         for f in sorted((DOSSIER / "licences").glob("*.txt")):
             z.write(f, f"{nom}/licences/{f.name}")
+        z.write(DOSSIER / "interface" / "polices" / "OFL.txt", f"{nom}/licences/Archivo-OFL.txt")
         z.write(DOSSIER_MPV / PROVENANCE, f"{nom}/licences/{PROVENANCE}")
         for chemin, contenu in licences:
             z.writestr(f"{nom}/licences/{chemin}", contenu)

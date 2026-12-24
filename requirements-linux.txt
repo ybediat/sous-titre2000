@@ -3,3 +3,4 @@ requests
 python-mpv
 ctranslate2
 sentencepiece
+PySide6-Essentials

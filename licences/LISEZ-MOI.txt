@@ -19,7 +19,8 @@ l'archive publiée.
   Requests                     Apache 2.0                                : Apache-2.0.txt
   certifi                      MPL 2.0                                   : MPL-2.0.txt
   Python                       Licence PSF                               : Python.txt
-  Tcl/Tk                       Licence de type BSD                       : Tcl-Tk.txt
+  Qt et PySide6 (la fenêtre)   LGPL 3                                    : LGPL-3.0.txt, GPL-3.0.txt
+  Archivo (police)             SIL Open Font License 1.1                 : Archivo-OFL.txt (archive publiée)
   Nuitka (partie incluse)      AGPL 3 avec exception pour les programmes compilés : dossier « bibliotheques »
   numpy, urllib3, idna, charset-normalizer, chardet, PyYAML              : dossier « bibliotheques »
 
@@ -31,6 +32,16 @@ Vous pouvez utiliser votre propre version : placez un fichier libmpv-2.dll
 compatible à côté de SousTitres2000.exe, il sera pris en priorité. Vous pouvez
 aussi recompiler l'application avec compiler.bat. La rétro-ingénierie de
 l'application est permise pour mettre au point ces modifications.
+
+Qt et PySide6
+-------------
+Copyright (C) The Qt Company Ltd. et autres contributeurs. Ils sont distribués sans
+modification, sous LGPL 3. Leur version exacte est dans « bibliotheques/versions.txt ».
+Code source : https://download.qt.io/official_releases/qt/ (Qt)
+              https://download.qt.io/official_releases/QtForPython/pyside6/ (PySide6)
+Éléments d'autres auteurs inclus dans Qt : https://doc.qt.io/qt-6/licenses-used-in-qt.html
+Pour utiliser votre propre version de Qt ou de PySide6, installez-la dans Python, puis
+lancez l'application avec lancer.bat ou recompilez-la avec compiler.bat.
 
 Bibliothèques d'Intel
 ---------------------

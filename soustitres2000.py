@@ -1,4 +1,4 @@
-"""Sous-titres 2000, nouvelle interface (Qt). L'ancienne reste dans soustitre20003.py."""
+"""Sous-titres 2000 : point de départ de l'application (lancer.bat, lancer.sh, compiler.bat)."""
 
 import locale
 import os

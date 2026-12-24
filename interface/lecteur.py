@@ -26,7 +26,7 @@ def charger_mpv():
     l'application, puis dans Stremio ou mpv. Sous Linux, libmpv vient du système."""
     if WINDOWS:
         dossiers = [Path(sys.argv[0]).resolve().parent, Path(__file__).resolve().parent.parent]
-        dossiers += [d / "mpv-lgpl" for d in dossiers]      # là où compiler_nouvelle.bat la range
+        dossiers += [d / "mpv-lgpl" for d in dossiers]      # là où compiler.bat la range
         if os.environ.get("LOCALAPPDATA"):
             dossiers.append(Path(os.environ["LOCALAPPDATA"]) / "Programs" / "Stremio")
         dossiers += [Path(r"C:\Program Files\mpv"), Path(r"C:\Program Files\Stremio")]

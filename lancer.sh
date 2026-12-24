@@ -3,7 +3,7 @@
 #  Lance Sous-titres 2000 sous Linux (testé pour Ubuntu 24.04).
 #
 #  Premier lancement :
-#    - vérifie les paquets système (Tk, venv, libmpv, ffmpeg, xdg-open) et propose
+#    - vérifie les paquets système (venv, Qt, libmpv, ffmpeg, xdg-open) et propose
 #      de les installer avec apt ;
 #    - crée un environnement Python privé (.venv, à côté de ce script) et y installe
 #      les paquets de requirements-linux.txt.
@@ -21,13 +21,14 @@ VENV="$DOSSIER/.venv"
 
 # --- 1. Paquets système ------------------------------------------------------
 manquants=()
-"$PYTHON_SYSTEME" -c "import tkinter" 2>/dev/null || manquants+=(python3-tk)
 "$PYTHON_SYSTEME" -c "import ensurepip" 2>/dev/null || manquants+=(python3-venv)
 # libmpv : libmpv2 sur Ubuntu 23.04 et plus, libmpv1 avant
 # (grep sans -q : avec pipefail, -q coupe la lecture et fait échouer la commande de gauche)
 if ! ldconfig -p 2>/dev/null | grep "libmpv\.so" >/dev/null; then
     if apt-cache show libmpv2 >/dev/null 2>&1; then manquants+=(libmpv2); else manquants+=(libmpv1); fi
 fi
+# Sans lui, Qt n'ouvre pas de fenêtre
+ldconfig -p 2>/dev/null | grep "libxcb-cursor\.so" >/dev/null || manquants+=(libxcb-cursor0)
 command -v ffmpeg >/dev/null || manquants+=(ffmpeg)
 command -v xdg-open >/dev/null || manquants+=(xdg-utils)
 fc-list 2>/dev/null | grep -i "DejaVu Sans" >/dev/null || manquants+=(fonts-dejavu-core)
@@ -63,11 +64,13 @@ if [ "${1:-}" = "--raccourci" ]; then
     ICONES="$HOME/.local/share/icons/hicolor/256x256/apps"
     APPLIS="$HOME/.local/share/applications"
     mkdir -p "$ICONES" "$APPLIS"
-    # L'icône est dessinée par l'application elle-même (theme.py) : on l'enregistre en PNG
+    # Le menu veut un PNG : on le tire de icone.ico
     "$VENV/bin/python" -c "
-import sys; sys.path.insert(0, '$DOSSIER')
-from theme import images_icone_application
-open('$ICONES/soustitres2000.png', 'wb').write(images_icone_application((256,))[256].png())"
+import sys
+from PySide6.QtGui import QImageReader
+lecteur = QImageReader(sys.argv[1])
+images = [lecteur.read() for i in range(lecteur.imageCount()) if lecteur.jumpToImage(i)]
+max(images, key=lambda i: i.width()).scaled(256, 256).save(sys.argv[2])" "$DOSSIER/icone.ico" "$ICONES/soustitres2000.png"
     cat > "$APPLIS/soustitres2000.desktop" <<FIN
 [Desktop Entry]
 Type=Application
@@ -84,4 +87,4 @@ FIN
 fi
 
 # --- 4. Lancement ------------------------------------------------------------
-exec "$VENV/bin/python" soustitre20003.py "$@"
+exec "$VENV/bin/python" soustitres2000.py "$@"

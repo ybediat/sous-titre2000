@@ -6,10 +6,11 @@ Elle fonctionne sous Windows et sous Linux, et son interface est en français.
 
 ## Ce qu'elle fait
 
-- **Recalage** : remet un fichier SRT en phase avec le film. Vous indiquez à quel moment apparaissent quelques répliques, à l'image près dans le lecteur intégré, et tout le fichier est corrigé.
+- **Mes films** : chaque film est rangé avec ses pistes de sous-titres, et l'application propose la suite à faire. Déposez une vidéo, un SRT, ou collez une adresse.
+- **Recalage** : remet un fichier SRT en phase avec le film. Sous l'image, un ruban montre le son et les répliques : glissez une réplique sous la voix qui la prononce, et tout le fichier est corrigé.
 - **Traduction** : traduit plusieurs fichiers à la suite, avec Google Traduction ou hors ligne. Langues proposées : français, anglais, espagnol, italien, allemand, néerlandais et portugais.
 - **Téléchargement** : récupère une vidéo ou une playlist, avec le choix de la qualité, de la langue audio et des sous-titres, ou seulement le son en MP3.
-- **Vidéo locale** : ajoute des sous-titres à une vidéo ou la compresse en HEVC, dans un nouveau fichier MKV. L'original n'est pas modifié.
+- **Assemblage** : ajoute des sous-titres à une vidéo ou la compresse en HEVC, dans un nouveau fichier MKV. L'original n'est pas modifié.
 
 ## Windows : version prête à l'emploi (bêta)
 
@@ -24,16 +25,9 @@ C'est une version bêta : gardez une copie de vos fichiers, et signalez les prob
 
 1. Installez [Python](https://www.python.org/downloads/) (l'application est développée avec la version 3.14).
 2. Téléchargez ce dépôt (bouton **Code**, puis **Download ZIP**) et décompressez-le.
-3. Dans ce dossier, ouvrez un terminal et lancez :
+3. Dans ce dossier, lancez `lancer.bat`. La première fois, il installe les bibliothèques Python et le lecteur vidéo.
 
-```
-python -m pip install requests ctranslate2 sentencepiece python-mpv
-python soustitre20003.py
-```
-
-Le lecteur intégré a besoin du fichier `libmpv-2.dll`, à copier à côté de l'application. On le trouve dans les archives `mpv-dev-x86_64` de [mpv](https://mpv.io/installation/). Si Stremio est installé, l'application utilise le sien.
-
-Pour obtenir un seul fichier `.exe`, lancez `compiler.bat`. Il faut aussi les Visual Studio Build Tools, et la compilation prend 8 à 15 minutes. L'archive à partager est créée dans le dossier `publication`.
+Pour obtenir un seul fichier `.exe`, lancez `compiler.bat`. Il faut aussi les Visual Studio Build Tools, et la compilation prend 10 à 20 minutes. L'archive à partager est créée dans le dossier `publication`.
 
 ## Linux
 
