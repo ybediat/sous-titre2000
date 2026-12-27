@@ -12,6 +12,7 @@ import requests
 
 import journal
 from commun import Interrompu, nom_outil, taille_lisible, verifier_place
+from lisibilite import corriger
 from recalage import format_temps, lire_srt
 from telechargement import (
     ARGS_INFOS_YTDLP, ARGS_NOMS_FICHIERS, CONNEXION_AUCUNE, CONNEXION_FICHIER, CHOIX_CONNEXION, ENCODEURS_HEVC,
@@ -417,13 +418,15 @@ class Moteur:
                                        "hors ligne.") from None
                 hors_ligne = secours = True
                 suivi.dire("Google refuse encore : passage au moteur hors ligne")
+        # Une traduction est souvent plus longue que l'original : il faut plus de temps pour la lire
+        lisibilite = corriger(copie).resume()
         copie.save(str(t["sortie"]), encoding="utf-8")
         texte = f"Créé : {Path(t['sortie']).name}" + (" (hors ligne, Google refusait)" if secours else "")
         if trad.erreurs:
             texte += f", {trad.erreurs} ligne{'s' if trad.erreurs > 1 else ''} non traduite{'s' if trad.erreurs > 1 else ''}"
         if manquants:
             texte += f" ({resume_noms_manquants(manquants)})"
-        return texte
+        return f"{texte}. {lisibilite[0].upper()}{lisibilite[1:]}" if lisibilite else texte
 
     @staticmethod
     def _secours_possible(t):

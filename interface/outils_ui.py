@@ -83,6 +83,11 @@ def pluriel(n, mot, pluriel_=None):
     return f"{n} {mot if n < 2 else pluriel_ or mot + 's'}"
 
 
+def motifs(extensions):
+    """Pour le filtre d'une fenêtre « Ouvrir » : « *.srt *.vtt »."""
+    return " ".join(f"*{e}" for e in extensions)
+
+
 def texte(contenu="", genre=None, retour=True, selectionnable=False):
     e = QLabel(contenu)
     e.setTextFormat(Qt.TextFormat.PlainText)    # un titre de vidéo n'est jamais lu comme du HTML

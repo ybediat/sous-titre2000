@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
 )
 
 import journal
+from autres_formats import EXTENSIONS_SOUS_TITRES
 from bibliotheque import EN_PHASE, FOURNI, JAMAIS, RECALE, avec_article
 from calage_son import RAYON, trouver_debut
 from commun import LANGUAGES, nom_srt, base_video, normaliser, taille_lisible
@@ -25,8 +26,8 @@ from telechargement import (
 from .icones import poser
 from .lecteur import Lecteur
 from .outils_ui import (
-    BoutonRiche, Liste, SuiviMuet, bouton, bouton_choix, case, colonne, en_flot, en_fond, ligne, pluriel, texte, trait,
-    vider
+    BoutonRiche, Liste, SuiviMuet, bouton, bouton_choix, case, colonne, en_flot, en_fond, ligne, motifs, pluriel, texte,
+    trait, vider
 )
 from .ruban import AIMANT, IMAGE, SON, Carte, Courbe, Rangee, Ruban, heure_courte
 from .theme import C, couleur
@@ -581,7 +582,7 @@ class Etabli(QWidget):
         self.lecteur.lire(False)
         ancien = p.chemin
         try:
-            sortie, retires = s.enregistrer()
+            sortie, retires, bilan = s.enregistrer()
         except (RecalageImpossible, OSError) as e:
             self.app.dire(str(e), erreur=True)
             return
@@ -597,7 +598,8 @@ class Etabli(QWidget):
                 self.actualiser()
         self.app.dire(f"Enregistré : {Path(sortie).name}"
                       + (f" ({pluriel(retires, 'sous-titre retiré', 'sous-titres retirés')}, avant le début du film)"
-                         if retires else ""), "Annuler", annuler)
+                         if retires else "")
+                      + (f". {bilan.resume().capitalize()}" if bilan.resume() else ""), "Annuler", annuler)
 
     def _nouvelle_version(self, p, sortie, etat):
         f = self.film
@@ -621,6 +623,28 @@ class Etabli(QWidget):
             self._suivante(aller=False)
         self.dessiner()
         self.app.dire(f"Trié et renuméroté : {sortie.name}")
+
+    def rendre_lisible(self):
+        p, s, f = self.piste(), self.session(), self.film
+        ancien, etat = p.chemin, p.etat
+        try:
+            sortie, bilan = s.rendre_lisible()
+        except OSError as e:
+            self.app.dire(str(e), erreur=True)
+            return
+        self._nouvelle_version(p, sortie, etat)
+        self.edition = etat == JAMAIS
+        if self.edition:
+            self._suivante(aller=False)
+        self.dessiner()
+
+        def annuler():
+            if self.film is f:
+                self.changer_version(ancien)
+            else:
+                f.choisir_version(ancien)
+                self.app.biblio.enregistrer()
+        self.app.dire(f"Enregistré : {sortie.name}. {bilan.resume().capitalize()}", "Annuler", annuler)
 
     def deja_en_phase(self):
         p = self.piste()
@@ -770,14 +794,16 @@ class Etabli(QWidget):
 
     def _ajout_srt(self, d):
         d.addWidget(trait())
-        d.addWidget(bouton("Ajouter un SRT à ce film", self.ajouter_srt))
+        d.addWidget(bouton("Ajouter des sous-titres à ce film", self.ajouter_srt))
 
     def ajouter_srt(self, fichier=None):
         if fichier is None:
-            fichier, _ = QFileDialog.getOpenFileName(self, "Quel SRT ?", str(self.film.principal().parent),
-                                                     "Sous-titres (*.srt)")
+            fichier, _ = QFileDialog.getOpenFileName(self, "Quels sous-titres ?", str(self.film.principal().parent),
+                                                     f"Sous-titres ({motifs(EXTENSIONS_SOUS_TITRES)})")
             self.setFocus()
-        if fichier:
+            if fichier:         # un VTT ou un ASS est d'abord converti
+                self.app.ajouter_fichiers([fichier])
+        elif fichier:
             fichier = Path(fichier)
             self.film.choisir_version(fichier)
             self.app.biblio.enregistrer()
@@ -864,6 +890,13 @@ class Etabli(QWidget):
         d.addWidget(trait())
         if f.video:
             d.addWidget(bouton("Assembler le MKV", lambda: self.app.assembler(f)))
+        bilan = s.lisibilite()
+        if bilan.corrections and not s.reperes:     # avec des repères, « Enregistrer le recalage » s'en charge
+            d.addWidget(bouton("Corriger la lisibilité", self.rendre_lisible, bulle="Dans un nouveau fichier. Ni les mots "
+                               "ni le début des répliques ne changent"))
+            d.addWidget(texte(f"À faire : {bilan.corrige()}.", "doux"))
+        if bilan.restes:
+            d.addWidget(texte(f"À savoir : {bilan.reste()}, sans correction possible.", "doux"))
         d.addWidget(bouton("Trier et renuméroter", self.trier, "lien",
                            "Remet les sous-titres dans l'ordre et refait leurs numéros, dans un nouveau fichier"))
 

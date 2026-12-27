@@ -86,10 +86,10 @@ def langue_courte(code):
 # Vidéos : « Titre.résolution.codec.langue[.SUBTITLE].mkv » (voir telechargement.nom_video), par ex.
 #   La Chimère.1080p.H264.IT.mkv · La Chimère.1080p.HEVC.MULTI.SUBTITLE.mkv
 # Sous-titres : le nom de la vidéo (sans SUBTITLE), la langue en minuscules, puis les étiquettes :
-#   La Chimère.1080p.H264.IT.fr.srt · ….fr.recale.srt · ….fr.recale.recompte.srt · ….en.srt (traduit)
+#   La Chimère.1080p.H264.IT.fr.srt · ….fr.recale.srt · ….fr.recale.recompte.srt · ….fr.lisible.srt · ….en.srt (traduit)
 # Un doublon prend un numéro : ….fr.recale.2.srt
 ETIQUETTE_SOUS_TITRES = "SUBTITLE"     # vidéo dont les sous-titres sont intégrés dans le MKV
-ETIQUETTES_SRT = ("recale", "recompte", "trad")     # dans cet ordre
+ETIQUETTES_SRT = ("recale", "recompte", "lisible", "trad")     # dans cet ordre
 RE_LANGUE_SRT = re.compile(r"^[a-z]{2}(?:-[a-z0-9]+)?$")    # fr, en, fr-forced, en-sdh…
 # Anciens noms (avant la convention) : film_recalé.srt, film_recalé_recompte_2.srt, film_FR.srt
 # (un numéro seulement derrière une étiquette : « Blade_Runner_2049 » garde son 2049)

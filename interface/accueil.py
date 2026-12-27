@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
     QSizePolicy, QWidget
 )
 
+from autres_formats import EXTENSIONS_SOUS_TITRES
 from bibliotheque import FOURNI, JAMAIS, date_fr
 from commun import EXTENSIONS_VIDEO, WINDOWS, montrer_fichier, normaliser, taille_lisible
 from telechargement import (
@@ -47,10 +48,10 @@ def reconnaitre(saisie):
             existe = False
         if existe:
             suffixe = Path(candidat).suffix.lower()
-            return ("srt" if suffixe == ".srt" else "video" if suffixe in EXTENSIONS_VIDEO else "inconnu"), candidat
+            return ("srt" if suffixe in EXTENSIONS_SOUS_TITRES else "video" if suffixe in EXTENSIONS_VIDEO else "inconnu"), candidat
     if RE_SITE.match(propre):
         return "adresse", "https://" + propre
-    return ("absent" if Path(propre).suffix.lower() in (".srt", *EXTENSIONS_VIDEO) else "inconnu"), propre
+    return ("absent" if Path(propre).suffix.lower() in (*EXTENSIONS_SOUS_TITRES, *EXTENSIONS_VIDEO) else "inconnu"), propre
 
 
 def dossier_par_defaut():
@@ -85,7 +86,7 @@ class Accueil(QWidget):
         self.d_entree.addWidget(texte("Quel film voulez-vous sous-titrer ?", "grand"))
         self.adresse = QLineEdit()
         self.adresse.setObjectName("adresse")
-        self.adresse.setPlaceholderText("Collez une adresse, déposez une vidéo ou un SRT")
+        self.adresse.setPlaceholderText("Collez une adresse, déposez une vidéo ou des sous-titres")
         self.adresse.setAccessibleName("Adresse ou fichier")
         self.adresse.setClearButtonEnabled(True)
         self.adresse.returnPressed.connect(self.ajouter)
@@ -141,8 +142,8 @@ class Accueil(QWidget):
         self.d_etagere.addWidget(texte("Mes films", "titre"))
         self.d_etagere.addSpacing(8)
         if not films:
-            self.d_etagere.addWidget(texte("Encore aucun film. Collez l'adresse d'une vidéo, ou déposez ici une vidéo ou un "
-                                           "SRT : il viendra se ranger dans cette liste.", "doux"))
+            self.d_etagere.addWidget(texte("Encore aucun film. Collez l'adresse d'une vidéo, ou déposez ici une vidéo ou "
+                                           "des sous-titres : le film viendra se ranger dans cette liste.", "doux"))
         for f in films:
             self.d_etagere.addWidget(LigneFilm(self, f))
         self._refaire_lot()
@@ -198,7 +199,7 @@ class Accueil(QWidget):
 
     # ------------------------------------------------------------------ Entrée
     def parcourir(self):
-        fichiers, _ = QFileDialog.getOpenFileNames(self, "Vidéos ou SRT", str(dossier_par_defaut()),
+        fichiers, _ = QFileDialog.getOpenFileNames(self, "Vidéos ou sous-titres", str(dossier_par_defaut()),
                                                    self.app.FILTRE_TOUT)
         if fichiers:
             self.app.ajouter_fichiers(fichiers)
@@ -214,8 +215,8 @@ class Accueil(QWidget):
             self._analyser(valeur)
         else:
             self._message("Ce fichier est introuvable." if genre == "absent" else
-                          "Je ne reconnais ni une adresse, ni une vidéo, ni un SRT. Une adresse commence par https://, "
-                          "un fichier finit par .mkv, .mp4, .srt…")
+                          "Je ne reconnais ni une adresse, ni une vidéo, ni des sous-titres. Une adresse commence par https://, "
+                          "un fichier finit par .mkv, .mp4, .srt, .vtt, .ass…")
 
     def fermer_analyse(self):
         self._numero += 1

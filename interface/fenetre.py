@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
 )
 
 import journal
+from autres_formats import EXTENSIONS_AUTRES, EXTENSIONS_SOUS_TITRES, convertir_en_srt
 from bibliotheque import Bibliotheque
 from commun import EXTENSIONS_VIDEO
 from moteur import Moteur
@@ -20,7 +21,7 @@ from telechargement import DOSSIER_OUTILS, PROCESSUS_EN_COURS, arreter_processus
 from .accueil import Accueil
 from .assemblage import Assemblage
 from .etabli import Etabli
-from .outils_ui import FILS, SuiviMuet, bouton, demander, en_fond, pluriel, texte
+from .outils_ui import FILS, SuiviMuet, bouton, demander, en_fond, motifs, pluriel, texte
 from .traduction import Traduction
 from .travaux import COURS, PanneauTravaux, Travail, Travaux
 from .vignettes import Vignettes
@@ -29,9 +30,8 @@ NOM = "Sous-titres 2000"
 
 
 class Fenetre(QMainWindow):
-    _motifs = " ".join(f"*{e}" for e in EXTENSIONS_VIDEO)
-    FILTRE_VIDEO = f"Vidéos ({_motifs})"
-    FILTRE_TOUT = f"Vidéos et sous-titres ({_motifs} *.srt)"
+    FILTRE_VIDEO = f"Vidéos ({motifs(EXTENSIONS_VIDEO)})"
+    FILTRE_TOUT = f"Vidéos et sous-titres ({motifs((*EXTENSIONS_VIDEO, *EXTENSIONS_SOUS_TITRES))})"
 
     def __init__(self, theme):
         super().__init__()
@@ -184,7 +184,7 @@ class Fenetre(QMainWindow):
     def traduire(self, films, sources=None):
         films = [f for f in films if f.pistes]
         if not films:
-            self.dire("Aucun sous-titre à traduire : ajoutez d'abord un SRT à ce film.", erreur=True)
+            self.dire("Aucun sous-titre à traduire : ajoutez-en d'abord à ce film.", erreur=True)
             return
         self.etabli.en_pause()
         self._montrer(self.traduction, "Traduction", "Retour au film" if self.etabli.film else "Mes films")
@@ -254,12 +254,37 @@ class Fenetre(QMainWindow):
         en_fond(lambda: self.moteur.analyser_video(film.video, SuiviMuet(), self.arret), fini)
 
     def ajouter_fichiers(self, chemins):
-        """Vidéos et SRT choisis ou déposés. Un seul film : on l'ouvre tout de suite."""
-        chemins = [Path(c) for c in chemins]
+        """Vidéos et sous-titres choisis ou déposés. Les VTT et ASS sont d'abord convertis en SRT, à côté d'eux."""
+        prets, convertis, rates = [], [], []
+        for c in map(Path, chemins):
+            if c.suffix.lower() not in EXTENSIONS_AUTRES:
+                prets.append(c)
+                continue
+            try:
+                srt, bilan = convertir_en_srt(c)
+            except (OSError, ValueError) as e:
+                journal.noter(f"Conversion de {c}", e)
+                rates.append(f"{c.name} : {e.strerror if isinstance(e, OSError) and e.strerror else e}")
+                continue
+            prets.append(srt)
+            convertis.append((srt, bilan))
+        if prets or not rates:
+            self._ajouter_prets(prets)
+        # Après coup : ces messages remplacent « film ajouté à la liste », qui se voit déjà à l'écran
+        if rates:
+            self.dire("Conversion impossible. " + " ; ".join(rates), erreur=True)
+        elif len(convertis) == 1:
+            srt, bilan = convertis[0]
+            self.dire(f"Converti en SRT : {srt.name}" + (f". {bilan.resume().capitalize()}" if bilan.resume() else ""))
+        elif convertis:
+            self.dire(f"{len(convertis)} fichiers convertis en SRT, à côté des originaux")
+
+    def _ajouter_prets(self, chemins):
+        """Un seul film : on l'ouvre tout de suite."""
         videos = [c for c in chemins if c.suffix.lower() in EXTENSIONS_VIDEO]
         srts = [c for c in chemins if c.suffix.lower() == ".srt"]
         if not videos and not srts:
-            self.dire("Ni vidéo ni SRT dans ce que vous avez déposé.", erreur=True)
+            self.dire("Ni vidéo ni sous-titres (SRT, VTT, ASS) dans ce que vous avez déposé.", erreur=True)
             return
         e = self.etabli
         if self.ecrans.currentWidget() is e and e.film is not None and len(chemins) == 1:

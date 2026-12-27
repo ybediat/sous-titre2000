@@ -10,6 +10,7 @@ from pathlib import Path
 from calage_son import CALME_AVANT, RAYON
 from commun import chemin_version, secondes
 from fichier_srt import Heure
+from lisibilite import corriger
 from recalage import (
     alerte_points_proches, calculer_recalage, choisir_ancres, choisir_validation, derive_possible, lire_srt, texte_brut
 )
@@ -45,6 +46,7 @@ class SessionRecalage:
         self.ordre = sorted(range(len(self.subs)), key=self.debuts.__getitem__)
         self._tries = [self.debuts[i] for i in self.ordre]
         self.fin = max(self.fins)
+        self._lisibilite = None
         self.zones = choisir_ancres(self.subs)      # par tranche du film : répliques possibles, la meilleure d'abord
         self.recommencer()
 
@@ -168,7 +170,8 @@ class SessionRecalage:
 
     # --- Enregistrement : toujours un nouveau fichier ---
     def enregistrer(self):
-        """Écrit le SRT recalé. Renvoie (chemin, nombre de sous-titres retirés car avant le début du film)."""
+        """Écrit le SRT recalé, lisibilité corrigée. Renvoie (chemin, nombre de sous-titres retirés car avant le début
+        du film, Bilan de lisibilité)."""
         if not self.reperes:
             raise RecalageImpossible("Posez d'abord un repère.")
         if self.echelle <= 0:
@@ -185,7 +188,8 @@ class SessionRecalage:
             subs.data = gardes
             for n, s in enumerate(subs, 1):
                 s.index = n
-        return self._ecrire(subs, "recale"), retires
+        bilan = corriger(subs)
+        return self._ecrire(subs, "recale"), retires, bilan
 
     def trier(self):
         """Écrit le SRT trié et renuméroté."""
@@ -194,6 +198,18 @@ class SessionRecalage:
         for n, s in enumerate(subs, 1):
             s.index = n
         return self._ecrire(subs, "recompte")
+
+    def lisibilite(self):
+        """Ce que la correction de la lisibilité changerait, et ce qu'elle laisserait (Bilan)."""
+        if self._lisibilite is None:
+            self._lisibilite = corriger(copy.deepcopy(self.subs))
+        return self._lisibilite
+
+    def rendre_lisible(self):
+        """Écrit le SRT à la lisibilité corrigée. Renvoie (chemin, Bilan)."""
+        subs = copy.deepcopy(self.subs)
+        bilan = corriger(subs)
+        return self._ecrire(subs, "lisible"), bilan
 
     def _ecrire(self, subs, etiquette):
         sortie = chemin_version(self.chemin, etiquette)

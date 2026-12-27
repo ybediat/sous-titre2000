@@ -103,6 +103,33 @@ class Ecrans(AvecDossier):
         self.f._agir()                                  # « Annuler »
         self.assertEqual(e.piste().fichier.name, "Film.srt")
 
+    def test_ouvrir_vtt(self):
+        vtt = self.creer("Film.en.vtt", contenu="WEBVTT\n\n00:10.000 --> 00:10.400\nHello there, my old friend\n\n"
+                                                "00:20.000 --> 00:22.000\nBye\n")
+        self.assertEqual(reconnaitre(str(vtt)), ("srt", str(vtt)))
+        self.f.ajouter_fichiers([vtt])
+        srt = self.dossier / "Film.en.srt"
+        self.assertTrue(srt.exists())
+        self.assertIn("Converti en SRT : Film.en.srt", self.f.message.text())
+        self.assertEqual(self.f.traduction.sources[self.f.biblio.films[0].id], str(srt))
+        self.f.ajouter_fichiers([vtt])          # rouvert : la même conversion, pas une deuxième
+        self.assertEqual(len(list(self.dossier.glob("*.srt"))), 1)
+        self.f.aller_accueil()
+        self.f.ajouter_fichiers([self.creer("Vide.ass")])
+        self.assertIn("Conversion impossible", self.f.message.text())
+
+    def test_corriger_la_lisibilite(self):
+        srt = self.creer("Film.fr.srt", contenu=texte_srt([(60 + k * 10, 60.4 + k * 10, f"Une réplique trop rapide {k}")
+                                                           for k in range(20)]))
+        film = self.f.biblio.ajouter_srt(srt)
+        self.f.ouvrir(film)
+        e = self.f.etabli
+        e.rendre_lisible()
+        self.assertEqual((e.piste().fichier.name, e.piste().etat), ("Film.fr.lisible.srt", bibliotheque.JAMAIS))
+        self.assertEqual(e.session().lisibilite().corrections, 0)
+        self.f._agir()                          # « Annuler »
+        self.assertEqual(e.piste().fichier.name, "Film.fr.srt")
+
     def test_file_de_travaux(self):
         t, ordre = self.f.travaux, []
 

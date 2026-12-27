@@ -8,6 +8,8 @@ Elle fonctionne sous Windows et sous Linux, et son interface est en français.
 
 - **Mes films** : chaque film est rangé avec ses pistes de sous-titres, et l'application propose la suite à faire. Déposez une vidéo, un SRT, ou collez une adresse.
 - **Recalage** : remet un fichier SRT en phase avec le film. Sous l'image, un ruban montre le son et les répliques : glissez une réplique sous la voix qui la prononce, et tout le fichier est corrigé.
+- **Autres formats** : les sous-titres VTT et ASS s'ouvrent comme les SRT. Une copie en SRT est créée à côté ; polices, couleurs et effets sont perdus.
+- **Lisibilité** : après une traduction, un recalage ou une conversion, les répliques trop rapides restent affichées plus longtemps, les petits chevauchements sont retirés et les lignes trop longues sont mieux coupées. Les mots ne changent pas.
 - **Traduction** : traduit plusieurs fichiers à la suite, avec Google Traduction ou hors ligne. Langues proposées : français, anglais, espagnol, italien, allemand, néerlandais et portugais.
 - **Téléchargement** : récupère une vidéo ou une playlist, avec le choix de la qualité, de la langue audio et des sous-titres, ou seulement le son en MP3.
 - **Assemblage** : ajoute des sous-titres à une vidéo ou la compresse en HEVC, dans un nouveau fichier MKV. L'original n'est pas modifié.

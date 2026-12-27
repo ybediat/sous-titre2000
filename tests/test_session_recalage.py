@@ -24,7 +24,7 @@ class Session(AvecDossier):
         for i in (3, 90):
             s.poser(i, s.debuts[i] * 1.004 + 2.4)
         self.assertAlmostEqual(s.echelle, 1.004, places=5)
-        sortie, retires = s.enregistrer()
+        sortie, retires, _ = s.enregistrer()
         self.assertEqual((sortie.name, retires), ("Film.fr.recale.srt", 0))
         self.assertAlmostEqual(lire_srt(sortie)[0][199].start.ordinal / 1000, 2050 * 1.004 + 2.4, places=2)
         self.assertEqual(lire_srt(self.dossier / "Film.fr.srt")[0][199].start.ordinal, 2050000)     # original intact
@@ -54,7 +54,7 @@ class Session(AvecDossier):
     def test_sous_titres_avant_le_film(self):
         s = self.session([(1, 2, "Un"), (3, 4, "Deux"), (60, 62, "Trois"), (90, 92, "Quatre")])
         s.poser(2, 50)
-        sortie, retires = s.enregistrer()
+        sortie, retires, _ = s.enregistrer()
         self.assertEqual(retires, 2)
         self.assertEqual([x.index for x in lire_srt(sortie)[0]], [1, 2])
         s.poser(2, 0)
@@ -81,6 +81,23 @@ class Session(AvecDossier):
         s.poser(0, 7)
         self.assertIsNone(s.controle())
         self.assertEqual(s.enregistrer()[1], 0)
+
+    def test_recalage_rend_lisible(self):
+        s = self.session([(10, 10.5, "Une réplique bien trop rapide"), (20, 22, "Suite"), (30, 32, "Fin")])
+        s.poser(0, 13)
+        sortie, _, bilan = s.enregistrer()
+        self.assertEqual(bilan.allongees, 1)
+        premier = lire_srt(sortie)[0][0]
+        self.assertEqual(premier.start.ordinal, 13000)      # le début suit la voix : jamais touché
+        self.assertGreater(premier.end.ordinal, 14000)
+        self.assertEqual(lire_srt(s.chemin)[0][0].end.ordinal, 10500)
+
+    def test_rendre_lisible(self):
+        s = self.session([(10, 10.5, "Une réplique bien trop rapide"), (20, 22, "Suite")])
+        self.assertEqual(s.lisibilite().allongees, 1)
+        sortie, _ = s.rendre_lisible()
+        self.assertEqual(sortie.name, "Film.fr.lisible.srt")
+        self.assertEqual(SessionRecalage(sortie).lisibilite().corrections, 0)
 
 
 if __name__ == "__main__":
