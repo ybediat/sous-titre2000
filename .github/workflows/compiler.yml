@@ -1,1 +1,204 @@
 
+# ============================================================================
+# Compile Sous-titres 2000 sur les ordinateurs de GitHub, À LA DEMANDE SEULEMENT.
+#
+# Onglet « Actions » du dépôt → « Compiler l'application » → « Run workflow ».
+# Trois cases : Linux, Windows, Release. Seules les versions cochées sont compilées.
+#
+# Les archives se récupèrent en bas de la page de la compilation, pendant 14 jours.
+# Avec « Publier », elles vont aussi dans une nouvelle Release, nommée d'après la
+# ligne « set VERSION= » de compiler.bat : augmenter ce numéro avant chaque publication.
+#
+# Le travail est fait par compiler.bat et compiler.sh, les mêmes scripts qu'à la maison.
+# ============================================================================
+name: Compiler l'application
+
+on:
+  workflow_dispatch:
+    inputs:
+      linux:
+        description: "Compiler la version Linux"
+        type: boolean
+        default: true
+      windows:
+        description: "Compiler la version Windows"
+        type: boolean
+        default: true
+      publier:
+        description: "Publier une Release GitHub avec les archives"
+        type: boolean
+        default: false
+
+# Lecture seule par défaut ; seule la publication demande l'écriture
+permissions:
+  contents: read
+
+# Un second lancement annule le premier ; les publications sont à part et ne sont jamais interrompues
+concurrency:
+  group: compiler-${{ github.ref }}-${{ inputs.publier }}
+  cancel-in-progress: ${{ !inputs.publier }}
+
+jobs:
+  # Quelques secondes : refuse tout de suite une version déjà publiée, avant de compiler pour rien
+  version:
+    name: Numéro de version
+    runs-on: ubuntu-24.04
+    outputs:
+      numero: ${{ steps.lire.outputs.numero }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: lire
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLIER: ${{ inputs.publier }}
+        run: |
+          numero=$(sed -n 's/^set VERSION=\([0-9.]*\).*/\1/p' compiler.bat)
+          if [ -z "$numero" ]; then
+            echo "::error::Ligne « set VERSION= » introuvable dans compiler.bat."
+            exit 1
+          fi
+          echo "Version $numero"
+          # Une étiquette (tag) existante ferait pointer la Release vers un ancien code
+          if [ "$PUBLIER" = true ] && git ls-remote --exit-code --tags origin "refs/tags/v$numero" >/dev/null; then
+            echo "::error::La version $numero est déjà publiée : augmentez « set VERSION= » dans compiler.bat, puis relancez."
+            exit 1
+          fi
+          # Une Release en brouillon n'a pas encore d'étiquette
+          if [ "$PUBLIER" = true ] && gh release view "v$numero" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::Une Release v$numero existe déjà."
+            exit 1
+          fi
+          echo "numero=$numero" >> "$GITHUB_OUTPUT"
+
+  linux:
+    name: Linux (x86_64)
+    needs: version
+    if: ${{ inputs.linux }}
+    # Pas « ubuntu-latest » : le programme ne démarre pas sur un Linux plus ancien que celui-ci
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Outils de compilation et bibliothèques d'affichage
+        # libmpv2 et les bibliothèques xcb ne servent qu'à l'essai de démarrage : elles ne sont pas dans le programme
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gcc patchelf python3-venv python3-dev xvfb libmpv2 \
+            libegl1 libgl1 libopengl0 libfontconfig1 libdbus-1-3 libxkbcommon-x11-0 libxcb-cursor0 \
+            libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 \
+            libxcb-shape0 libxcb-xinerama0 libxcb-xkb1
+
+      - name: Compiler (compiler.sh)
+        run: bash compiler.sh
+
+      - name: Essai de démarrage
+        # Lancé depuis l'archive décompressée, sur un écran virtuel. Le programme doit être encore ouvert
+        # au bout de 30 secondes : « timeout » le ferme alors et renvoie 124. Tout autre code est une panne.
+        run: |
+          mkdir "$RUNNER_TEMP/essai"
+          tar -xzf publication/*.tar.gz -C "$RUNNER_TEMP/essai" --strip-components=1
+          code=0
+          xvfb-run -a timeout -k 10 30 "$RUNNER_TEMP/essai/SousTitres2000" || code=$?
+          cat "$RUNNER_TEMP"/essai/journal_erreurs*.txt 2>/dev/null || true
+          if [ "$code" -ne 124 ]; then
+            echo "::error::Le programme s'est arrêté tout seul (code $code)."
+            exit 1
+          fi
+          echo "Le programme démarre et reste ouvert."
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: SousTitres2000-linux
+          path: publication/*.tar.gz
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0      # déjà compressé
+
+  windows:
+    name: Windows (x64)
+    needs: version
+    if: ${{ inputs.windows }}
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      PYTHONUTF8: "1"     # accents des messages de publication.py
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+
+      - name: Bibliothèques Python
+        run: python -m pip install requests ctranslate2 sentencepiece python-mpv PySide6-Essentials
+
+      - name: Compiler (compiler.bat)
+        shell: cmd
+        env:
+          GITHUB_TOKEN: ${{ github.token }}     # pour récupérer libmpv sans buter sur la limite de demandes
+        run: call compiler.bat
+
+      - name: Essai de démarrage
+        # Lancé depuis l'archive décompressée. Le programme doit être encore ouvert au bout de 30 secondes.
+        shell: pwsh
+        run: |
+          $essai = Join-Path $env:RUNNER_TEMP "essai"
+          Expand-Archive (Get-Item publication\*.zip).FullName $essai
+          $exe = (Get-ChildItem $essai -Recurse -Filter SousTitres2000.exe).FullName
+          $p = Start-Process $exe -PassThru
+          Start-Sleep 30
+          Get-ChildItem $essai -Recurse -Filter "journal_erreurs*.txt" | Get-Content
+          if ($p.HasExited) { throw "Le programme s'est arrêté tout seul (code $($p.ExitCode))." }
+          taskkill /PID $p.Id /T /F
+          Write-Host "Le programme démarre et reste ouvert."
+          exit 0
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: SousTitres2000-windows
+          path: publication/*.zip
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+
+  publier:
+    name: Release GitHub
+    needs: [version, linux, windows]
+    # Une version non cochée est « skipped », ce qui n'empêche pas de publier l'autre ; une version en échec, si
+    if: >-
+      ${{ !cancelled() && inputs.publier && needs.version.result == 'success'
+          && !contains(needs.*.result, 'failure')
+          && (needs.linux.result == 'success' || needs.windows.result == 'success') }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: archives
+          merge-multiple: true
+
+      - name: Créer la Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMERO: ${{ needs.version.outputs.numero }}
+        run: |
+          {
+            echo "Compilé le $(TZ=Europe/Paris date +%d/%m/%Y)."
+            echo
+            if ls archives/*.zip >/dev/null 2>&1; then
+              echo "**Windows** : décompressez l'archive \`.zip\`, puis lancez \`SousTitres2000.exe\`. Si Windows affiche un avertissement : **Informations complémentaires**, puis **Exécuter quand même**."
+              echo
+            fi
+            if ls archives/*.tar.gz >/dev/null 2>&1; then
+              echo "**Linux** (Ubuntu 24.04, Debian 13 ou plus récent) : décompressez l'archive \`.tar.gz\`, installez une seule fois \`sudo apt install libmpv2 libxcb-cursor0\`, puis lancez \`SousTitres2000\`."
+              echo
+            fi
+            echo "C'est une version bêta : gardez une copie de vos fichiers."
+          } > notes.md
+          gh release create "v$NUMERO" archives/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "Sous-titres 2000 — version $NUMERO" \
+            --notes-file notes.md
