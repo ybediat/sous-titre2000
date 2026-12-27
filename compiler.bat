@@ -15,6 +15,9 @@ rem
 rem  A la fin, le dossier "publication" contient l'archive a mettre en ligne :
 rem  l'exe et toutes les licences. Son nom vient de VERSION, ci-dessous.
 rem
+rem  GitHub peut aussi compiler : onglet Actions, "Compiler l'application" (.github\workflows\compiler.yml).
+rem  VERSION sert aussi a compiler.sh et a la version publiee sur GitHub : ne la changer qu'ici.
+rem
 rem  Duree : 10 a 20 minutes. Le dossier "modeles" doit rester a cote de l'exe.
 rem ============================================================================
 setlocal
@@ -82,11 +85,12 @@ if errorlevel 1 goto erreur
 echo.
 echo Termine : %~dp0%SORTIE%
 echo A mettre en ligne : l'archive .zip du dossier "publication"
-pause
+rem Pas de pause sur GitHub (qui definit la variable CI) : personne ne pourrait appuyer sur une touche
+if not defined CI pause
 exit /b 0
 
 :erreur
 echo.
 echo *** La compilation a echoue : voir les messages ci-dessus. ***
-pause
+if not defined CI pause
 exit /b 1

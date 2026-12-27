@@ -10,6 +10,7 @@ from unittest import mock
 
 from tests import AvecDossier
 import commun
+import telechargement
 from commun import Interrompu, verifier_place
 from telechargement import (creer_chantier, effacer_chantier, entrees_playlist, erreur_ffmpeg, erreur_ytdlp,
                             executer, lire_deja_telecharges, noter_telecharge, selection_formats,
@@ -55,6 +56,13 @@ class Messages(unittest.TestCase):
     def test_drm(self):
         self.verifier("(DRM)", "ERROR: [abc] 1: This video is DRM protected")
         self.verifier("unavailable", "ERROR: [youtube] xxaDrMkkkk: Video unavailable")
+
+    def test_fichier_refuse(self):
+        refus = "ERROR: unable to download video data: HTTP Error 403: Forbidden"
+        self.verifier("refusé d'envoyer", refus)
+        self.verifier("Firefox", refus)
+        self.assertNotIn("Firefox", erreur_ytdlp([refus], "Firefox"))      # déjà choisi
+        self.verifier("403", "ERROR: [abc] 1: Unable to download webpage: HTTP Error 403: Forbidden")
 
     def test_disque_plein(self):
         self.verifier("disque est plein", "ERROR: unable to write data: [Errno 28] No space left on device")
@@ -116,6 +124,54 @@ class Outils(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "place"):
             executer(self.PARLEUR, threading.Event(), ligne)
         self.assertLess(time.monotonic() - debut, 15)
+
+
+class Refus403(unittest.TestCase):
+    REFUS = (1, ["ERROR: unable to download video data: HTTP Error 403: Forbidden"])
+
+    def lancer(self, *reponses, arret=None):
+        """Renvoie (résultat, arguments de chaque lancement de yt-dlp)."""
+        with mock.patch.object(telechargement, "executer_ytdlp", side_effect=reponses) as ytdlp, \
+                mock.patch.object(telechargement, "PAUSE_403", 0):
+            resultat = telechargement.telecharger_ytdlp("yt-dlp", ["url"], arret or threading.Event(), None,
+                                                        lambda texte: None)
+        return resultat, [a.args[1] for a in ytdlp.call_args_list]
+
+    def test_accepte_au_deuxieme_essai(self):
+        resultat, lancements = self.lancer(self.REFUS, (0, ["FICHIER x"]))
+        self.assertEqual(resultat, (0, ["FICHIER x"]))
+        self.assertEqual(lancements, [["url"], ["--no-continue", "url"]])
+
+    def test_abandon(self):
+        resultat, lancements = self.lancer(*[self.REFUS] * 3)
+        self.assertEqual((resultat, len(lancements)), (self.REFUS, 3))
+
+    def test_autres_erreurs_non_retentees(self):
+        for texte in ("[abc] 1: Unable to download webpage: HTTP Error 403: Forbidden", "[youtube] a: Video unavailable"):
+            self.assertEqual(len(self.lancer((1, ["ERROR: " + texte]))[1]), 1)
+
+    def test_arreter_pendant_la_pause(self):
+        arret = threading.Event()
+        arret.set()
+        with self.assertRaises(Interrompu):
+            self.lancer(self.REFUS, arret=arret)
+
+
+class Deno(AvecDossier):
+    def test_echec_sans_consequence(self):      # yt-dlp doit rester utilisable sans lui
+        outils = self.dossier / "outils"
+        outils.mkdir()
+        with mock.patch.object(telechargement, "DOSSIER_OUTILS", outils):
+            for panne in (OSError("réseau"), lambda url, dest, *_: dest.write_bytes(b"pas un zip")):
+                with mock.patch.object(telechargement, "telecharger_fichier", side_effect=panne):
+                    telechargement.installer_deno(lambda texte: None, threading.Event())
+                self.assertEqual(list(outils.iterdir()), [])
+
+    def test_visible_par_ytdlp(self):
+        with mock.patch.object(telechargement, "DOSSIER_OUTILS", self.dossier), \
+                mock.patch.object(telechargement, "executer") as lancer:
+            telechargement.executer_ytdlp("yt-dlp", [], threading.Event())
+        self.assertEqual(lancer.call_args.args[3]["PATH"].split(os.pathsep)[0], str(self.dossier))
 
 
 class Playlist(AvecDossier):

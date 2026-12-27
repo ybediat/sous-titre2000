@@ -312,6 +312,21 @@ def montrer_fichier(chemin):
         pass    # xdg-open absent (installation minimale) : rien à faire de plus
 
 
+# mpv essaie ces sorties dans l'ordre. Sous Linux, sa liste d'office contient « sdl », qui ignore la fenêtre
+# qu'on lui donne et en ouvre une autre (PC sans accélération graphique, machine virtuelle).
+SORTIES_VIDEO = None if WINDOWS else "gpu,xv,x11"
+
+
+def preparer_affichage():
+    """Linux : fait passer Qt et mpv par X11 (XWayland au besoin). À appeler avant de créer la fenêtre."""
+    if WINDOWS:
+        return
+    os.environ.setdefault("QT_QPA_PLATFORM", "xcb")
+    # Sur un bureau Wayland, mpv préfère sinon Wayland et ouvre la vidéo dans une fenêtre à part.
+    # Vide plutôt que supprimée : absente, elle vaudrait « wayland-0 », le bureau d'Ubuntu
+    os.environ["WAYLAND_DISPLAY"] = ""
+
+
 # --- Polices de l'interface ---
 # Segoe UI et Consolas n'existent que sous Windows. Sous Linux, Tk les remplacerait par une
 # police par défaut souvent laide : on prend DejaVu, installée d'office sur Ubuntu.

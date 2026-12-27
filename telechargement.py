@@ -53,6 +53,12 @@ else:
                   "ffmpeg-master-latest-linux64-gpl.tar.xz")
     TAILLE_FFMPEG = "≈ 65 Mo"
 
+# Deno : moteur JavaScript dont yt-dlp se sert pour les calculs imposés par YouTube avant de donner ses
+# fichiers. Sans lui, YouTube refuse une partie des téléchargements (« HTTP Error 403 »), au hasard des essais.
+URL_DENO = ("https://github.com/denoland/deno/releases/latest/download/"
+            + ("deno-x86_64-pc-windows-msvc.zip" if WINDOWS else "deno-x86_64-unknown-linux-gnu.zip"))
+TAILLE_DENO = "≈ 44 Mo"
+
 QUALITE_MAX = "La meilleure"
 
 NOMS_LANGUES = {code: nom for nom, code in LANGUAGES.items()}
@@ -117,6 +123,33 @@ def outil_ytdlp():
     return local if local.exists() else None
 
 
+def outil_deno():
+    """Notre propre copie, comme yt-dlp : celle du système peut être trop ancienne pour lui."""
+    local = DOSSIER_OUTILS / nom_outil("deno")
+    return local if local.exists() else None
+
+
+def installer_deno(signaler, arret):
+    """Range Deno à côté de yt-dlp. Un échec n'arrête rien : les autres sites n'en ont pas besoin,
+    et YouTube accepte quand même une partie des téléchargements."""
+    archive = DOSSIER_OUTILS / "deno.zip"
+    dest = DOSSIER_OUTILS / nom_outil("deno")
+    provisoire = dest.with_name(dest.name + ".extraction")      # jamais d'outil à moitié écrit
+    try:
+        telecharger_fichier(URL_DENO, archive, "Téléchargement de Deno", signaler, arret)
+        signaler("Installation de Deno…")
+        with zipfile.ZipFile(archive) as z, z.open(dest.name) as src, open(provisoire, "wb") as dst:
+            shutil.copyfileobj(src, dst, 1 << 20)
+        if not WINDOWS:
+            provisoire.chmod(0o755)
+        provisoire.replace(dest)
+    except (OSError, KeyError, zipfile.BadZipFile) as e:    # OSError : erreurs réseau de requests comprises
+        journal.noter("Installation de Deno", e)
+    finally:
+        for f in (archive, provisoire):
+            f.unlink(missing_ok=True)
+
+
 def dossier_ffmpeg():
     local = DOSSIER_OUTILS / "ffmpeg"
     if (local / nom_outil("ffmpeg")).exists():
@@ -152,6 +185,8 @@ def outils_manquants(besoin_ytdlp=True):
     manquants = []
     if besoin_ytdlp and outil_ytdlp() is None:
         manquants.append(f"yt-dlp, l'outil qui récupère les vidéos ({TAILLE_YTDLP})")
+    if besoin_ytdlp and outil_deno() is None:
+        manquants.append(f"Deno, dont yt-dlp a besoin pour YouTube ({TAILLE_DENO})")
     if dossier_ffmpeg() is None:
         manquants.append(f"ffmpeg, l'outil qui assemble et convertit les vidéos ({TAILLE_FFMPEG})")
     return manquants
@@ -167,6 +202,8 @@ def installer_outils(signaler, arret, besoin_ytdlp=True):
         telecharger_fichier(URL_YTDLP, ytdlp, "Téléchargement de yt-dlp", signaler, arret)
         if not WINDOWS:
             ytdlp.chmod(0o755)      # Linux : un fichier téléchargé n'est pas exécutable d'office
+    if besoin_ytdlp and outil_deno() is None:
+        installer_deno(signaler, arret)
     ffmpeg = dossier_ffmpeg()
     if ffmpeg is None:
         ffmpeg = DOSSIER_OUTILS / "ffmpeg"
@@ -264,8 +301,35 @@ def effacer_vieux_cookies(age_min=24 * 3600):
             pass
 
 
+# YouTube refuse parfois le fichier après avoir donné la page. yt-dlp redemande alors une nouvelle adresse,
+# souvent acceptée. Seul ce refus est retenté : un 403 sur la page (vidéo bloquée dans le pays…) est définitif.
+ESSAIS_403 = 3
+PAUSE_403 = 3       # secondes
+RE_REFUS_403 = re.compile(r"unable to download video data\b.*\b403\b", re.I)
+
+
+def fichier_refuse(lignes):
+    """Vrai si le site a refusé d'envoyer le fichier (403) alors que sa page a été lue."""
+    return any(l.startswith("ERROR:") and RE_REFUS_403.search(l) for l in lignes)
+
+
+def telecharger_ytdlp(ytdlp, args, arret, ligne, signaler):
+    """executer_ytdlp pour un téléchargement : recommence tout seul quand le site refuse le fichier (403)."""
+    for essai in range(1, ESSAIS_403 + 1):
+        code, lignes = executer_ytdlp(ytdlp, args, arret, ligne)
+        if code == 0 or essai == ESSAIS_403 or not fichier_refuse(lignes):
+            return code, lignes
+        signaler(f"Refusé par le site : nouvel essai ({essai + 1}/{ESSAIS_403})…")
+        if arret.wait(PAUSE_403):
+            raise Interrompu
+        if essai == 1:      # le nouvel essai peut tomber sur un autre format : ne pas compléter le fichier commencé
+            args = ["--no-continue", *args]
+
+
 def executer_ytdlp(ytdlp, args, arret, ligne=None):
-    env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
+    # PATH : yt-dlp y cherche Deno (à côté de lui, il ne le trouve pas sous Linux)
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1",
+               PATH=os.pathsep.join([str(DOSSIER_OUTILS), os.environ.get("PATH", "")]))
     args = list(args)
     copie = None
     if "--cookies" in args:
@@ -468,6 +532,11 @@ def message_clair(texte, connexion=""):
                     "que vous êtes bien connecté au site (et que votre compte a accès à cette vidéo).")
         return ("cette vidéo demande un compte : connectez-vous au site dans votre navigateur, puis "
                 "choisissez ce navigateur dans « Connexion » (en haut de l'onglet).")
+    if RE_REFUS_403.search(t):
+        conseil = ("" if connexion and connexion != CONNEXION_AUCUNE else
+                   " Si cela continue, connectez-vous au site dans Firefox et choisissez « Firefox » dans « Connexion ».")
+        return ("le site a refusé d'envoyer le fichier (erreur 403), malgré plusieurs essais. C'est souvent "
+                f"passager : réessayez dans quelques minutes.{conseil}")
     return None
 
 

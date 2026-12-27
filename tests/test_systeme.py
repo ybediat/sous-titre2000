@@ -48,6 +48,15 @@ class Systeme(AvecDossier):
         self.assertEqual(self.com_win.EVENEMENTS_MOLETTE, ("<MouseWheel>",))
         self.assertIn("<Button-4>", self.com_lin.EVENEMENTS_MOLETTE)
 
+    def test_affichage(self):
+        for module, attendu in ((self.com_win, {"WAYLAND_DISPLAY": "wayland-0"}),
+                                (self.com_lin, {"WAYLAND_DISPLAY": "", "QT_QPA_PLATFORM": "xcb"})):
+            with mock.patch.dict("os.environ", {"WAYLAND_DISPLAY": "wayland-0"}, clear=True):
+                module.preparer_affichage()
+                self.assertEqual(dict(module.os.environ), attendu)
+        self.assertIsNone(self.com_win.SORTIES_VIDEO)
+        self.assertNotIn("sdl", self.com_lin.SORTIES_VIDEO)
+
     def test_options_de_lancement(self):
         self.assertEqual(self.com_win.options_processus(),
                          {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)})
@@ -95,17 +104,24 @@ class Systeme(AvecDossier):
         module.DOSSIER_OUTILS = self.dossier / "outils"
         adresses = []
 
+        deno = module.nom_outil("deno")
+        archive_deno = io.BytesIO()
+        with zipfile.ZipFile(archive_deno, "w") as z:
+            z.writestr(deno, b"deno")
+
         def faux_telechargement(url, dest, *_):
             adresses.append(url)
             dest.parent.mkdir(parents=True, exist_ok=True)
-            dest.write_bytes(contenu_archive if "ffmpeg" in dest.name else b"yt-dlp")
+            dest.write_bytes(contenu_archive if "ffmpeg" in dest.name else
+                             archive_deno.getvalue() if "deno" in dest.name else b"yt-dlp")
 
         with mock.patch.object(module, "telecharger_fichier", faux_telechargement), \
                 mock.patch.object(module.shutil, "which", return_value=None):
-            self.assertEqual(len(module.outils_manquants()), 2)
+            self.assertEqual(len(module.outils_manquants()), 3)
             ytdlp, ffmpeg = module.installer_outils(lambda *_: None, threading.Event())
             self.assertEqual(module.outils_manquants(), [])
-        self.assertEqual(sorted(p.name for p in module.DOSSIER_OUTILS.iterdir()), sorted(["ffmpeg", ytdlp.name]))
+        self.assertEqual(sorted(p.name for p in module.DOSSIER_OUTILS.iterdir()), sorted(["ffmpeg", ytdlp.name, deno]))
+        self.assertEqual((module.DOSSIER_OUTILS / deno).read_bytes(), b"deno")
         return adresses, ytdlp.name, sorted(p.name for p in Path(ffmpeg).iterdir())
 
     def test_outils_windows(self):
@@ -115,7 +131,8 @@ class Systeme(AvecDossier):
                 z.writestr("ffmpeg-win64/" + nom, b"x")
         adresses, ytdlp, fichiers = self.installer(self.dl_win, tampon.getvalue())
         self.assertTrue(adresses[0].endswith("/yt-dlp.exe"))
-        self.assertTrue(adresses[1].endswith("win64-gpl-shared.zip"))
+        self.assertTrue(adresses[1].endswith("deno-x86_64-pc-windows-msvc.zip"))
+        self.assertTrue(adresses[2].endswith("win64-gpl-shared.zip"))
         self.assertEqual(ytdlp, "yt-dlp.exe")
         self.assertEqual(fichiers, ["avcodec-63.dll", "ffmpeg.exe", "ffprobe.exe"])
 
@@ -128,7 +145,8 @@ class Systeme(AvecDossier):
                 t.addfile(membre, io.BytesIO(b"x"))
         adresses, ytdlp, fichiers = self.installer(self.dl_lin, tampon.getvalue())
         self.assertTrue(adresses[0].endswith("/yt-dlp_linux"))
-        self.assertTrue(adresses[1].endswith("linux64-gpl.tar.xz"))
+        self.assertTrue(adresses[1].endswith("deno-x86_64-unknown-linux-gnu.zip"))
+        self.assertTrue(adresses[2].endswith("linux64-gpl.tar.xz"))
         self.assertEqual(ytdlp, "yt-dlp")
         self.assertEqual(fichiers, ["ffmpeg", "ffprobe"])
 

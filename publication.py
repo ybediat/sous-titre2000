@@ -1,28 +1,34 @@
-"""Prépare la version à publier. Lancé par compiler.bat, sous Windows ; ne fait pas partie de l'application.
+"""Prépare la version à publier. Lancé par compiler.bat et compiler.sh ; ne fait pas partie de l'application.
 
     python publication.py mpv              récupère une libmpv sous licence LGPL, à inclure dans l'exe
-    python publication.py zip 0.1.0        range l'exe et toutes les licences dans une archive
+    python publication.py zip 0.1.0        range l'exe et toutes les licences dans une archive .zip
+    python publication.py linux 0.1.0      la même chose pour le programme Linux, dans une archive .tar.gz
 
 Pourquoi une libmpv particulière : la version courante (celle de Stremio, par exemple) est sous GPL,
 incompatible avec les bibliothèques d'Intel qu'utilise la traduction hors ligne."""
 
 import hashlib
 import importlib.metadata
+import io
 import os
 import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import zipfile
 from datetime import datetime
 from pathlib import Path
+from xml.etree import ElementTree
 
 DOSSIER = Path(__file__).resolve().parent
 DOSSIER_MPV = DOSSIER / "mpv-lgpl"
 DLL = "libmpv-2.dll"
 PROVENANCE = "libmpv-provenance.txt"
 EXE = "SousTitres2000.exe"
+PROGRAMME_LINUX = "SousTitres2000"
+RAPPORT_LINUX = "rapport-linux.xml"     # écrit par Nuitka dans « publication » : la liste de ce qu'il a inclus
 
 PAGE_MPV = "https://github.com/zhongfly/mpv-winbuild/releases"
 URL_MPV = "https://api.github.com/repos/zhongfly/mpv-winbuild/releases/latest"
@@ -34,6 +40,10 @@ RE_FFMPEG = re.compile(r"ffmpeg-lgpl-x86_64-git-([0-9a-f]+)\.7z")
 BIBLIOTHEQUES = ("requests", "urllib3", "certifi", "idna", "charset-normalizer", "ctranslate2", "numpy", "PyYAML",
                  "sentencepiece", "python-mpv", "PySide6-Essentials", "shiboken6", "nuitka")
 FACULTATIVES = ("chardet",)
+# Paquets d'Ubuntu et de Debian dont une bibliothèque peut être incluse dans le programme Linux : aucun n'est sous GPL
+# (leurs fichiers de licence citent parfois la GPL, mais pour des outils ou des tests absents de la bibliothèque)
+PAQUETS_LINUX = {"libbz2-1.0", "libexpat1", "libffi8", "liblzma5", "libsqlite3-0", "libssl3", "libssl3t64", "libuuid1",
+                 "libzstd1", "zlib1g"}
 RE_LICENCE = re.compile(r"(licen[cs]e|copying|notice)", re.I)
 
 
@@ -74,7 +84,9 @@ def recuperer_mpv():
     import requests
     print("    Recherche de la dernière libmpv LGPL...")
     try:
-        r = requests.get(URL_MPV, timeout=30)
+        # Sur GitHub Actions, l'adresse est partagée : sans jeton, la limite de demandes est vite atteinte
+        jeton = os.environ.get("GITHUB_TOKEN")
+        r = requests.get(URL_MPV, headers={"Authorization": f"Bearer {jeton}"} if jeton else None, timeout=30)
         r.raise_for_status()
         version = r.json()
     except (requests.RequestException, ValueError) as e:
@@ -150,40 +162,112 @@ def licences_bibliotheques():
     return resultat
 
 
-def creer_archive(version):
-    exe = DOSSIER / EXE
-    if not exe.exists():
-        raise Erreur(f"{EXE} n'existe pas : la compilation a échoué ?")
+def verifier_programme(nom):
+    """Refuse un programme absent, ou compilé avant la dernière modification du code."""
+    programme = DOSSIER / nom
+    if not programme.exists():
+        raise Erreur(f"{nom} n'existe pas : la compilation a échoué ?")
     code = [p for p in DOSSIER.glob("*.py") if p.name != "publication.py"] + list((DOSSIER / "interface").rglob("*.*"))
-    if any(p.stat().st_mtime > exe.stat().st_mtime for p in code if "__pycache__" not in p.parts):
-        raise Erreur(f"{EXE} est plus ancien que le code : recompilez avant de publier.")
+    if any(p.stat().st_mtime > programme.stat().st_mtime for p in code if "__pycache__" not in p.parts):
+        raise Erreur(f"{nom} est plus ancien que le code : recompilez avant de publier.")
+
+
+def contenu_commun(programme):
+    """[(chemin dans l'archive, contenu)] pour Windows et Linux.
+    Liste fermée : ni réglages, ni cookies, ni journal ne peuvent s'y glisser."""
+    fichiers = [(f, DOSSIER / f) for f in (programme, "README.md", "LICENSE")]
+    fichiers += [(f"licences/{f.name}", f) for f in sorted((DOSSIER / "licences").glob("*.txt"))]
+    fichiers.append(("licences/Archivo-OFL.txt", DOSSIER / "interface" / "polices" / "OFL.txt"))
+    return ([(chemin, f.read_bytes()) for chemin, f in fichiers]
+            + [(f"licences/{chemin}", contenu) for chemin, contenu in licences_bibliotheques()])
+
+
+def annoncer(sortie):
+    print(f"    {sortie} ({sortie.stat().st_size >> 20} Mo)")
+    print(f"    SHA-256 : {hashlib.sha256(sortie.read_bytes()).hexdigest()}")
+    return sortie
+
+
+def creer_archive(version):
+    verifier_programme(EXE)
     if not mpv_prete():
         raise Erreur("libmpv LGPL absente : cet exe ne doit pas être publié.")
     nom = f"SousTitres2000-{version}-windows"
     sortie = DOSSIER / "publication" / f"{nom}.zip"
     sortie.parent.mkdir(exist_ok=True)
-    licences = licences_bibliotheques()
-    # Liste fermée : ni réglages, ni cookies, ni journal ne peuvent s'y glisser
+    contenu_archive = contenu_commun(EXE) + [(f"licences/{PROVENANCE}", (DOSSIER_MPV / PROVENANCE).read_bytes())]
     with zipfile.ZipFile(sortie, "w", zipfile.ZIP_DEFLATED) as z:
-        for f in (EXE, "README.md", "LICENSE"):
-            z.write(DOSSIER / f, f"{nom}/{f}")
-        for f in sorted((DOSSIER / "licences").glob("*.txt")):
-            z.write(f, f"{nom}/licences/{f.name}")
-        z.write(DOSSIER / "interface" / "polices" / "OFL.txt", f"{nom}/licences/Archivo-OFL.txt")
-        z.write(DOSSIER_MPV / PROVENANCE, f"{nom}/licences/{PROVENANCE}")
-        for chemin, contenu in licences:
-            z.writestr(f"{nom}/licences/{chemin}", contenu)
-    print(f"    {sortie} ({sortie.stat().st_size >> 20} Mo)")
-    print(f"    SHA-256 : {hashlib.sha256(sortie.read_bytes()).hexdigest()}")
-    return sortie
+        for chemin, contenu in contenu_archive:
+            z.writestr(f"{nom}/{chemin}", contenu)
+    return annoncer(sortie)
+
+
+def paquet_systeme(bibliotheque):
+    """Paquet Ubuntu ou Debian qui a installé ce fichier, ou None."""
+    # Le même fichier est vu sous /lib et sous /usr/lib, mais dpkg ne connaît qu'un des deux noms
+    court = bibliotheque.removeprefix("/usr")
+    for chemin in (court, f"/usr{court}"):
+        try:
+            r = subprocess.run(["dpkg", "-S", chemin], capture_output=True, text=True)
+        except OSError:
+            raise Erreur("dpkg est introuvable : l'archive Linux se prépare sous Ubuntu ou Debian.") from None
+        if r.returncode == 0:
+            return r.stdout.split(":")[0]
+    return None
+
+
+def licences_systeme(rapport):
+    """[(chemin dans l'archive, contenu)] : les licences des bibliothèques du système incluses par Nuitka.
+    Refuse toute bibliothèque imprévue, qui pourrait être sous GPL (readline, libmpv...)."""
+    incluses = [e.get("source_path", "") for e in ElementTree.parse(rapport).iter()
+                if e.tag in ("included_dll", "included_extension") and e.get("ignored") != "yes"]
+    if not incluses:
+        raise Erreur(f"{rapport.name} ne liste aucune bibliothèque : impossible de vérifier les licences.")
+    paquets = set()
+    for bibliotheque in incluses:
+        if Path(bibliotheque).name.startswith("readline."):     # module de Python, mais lié à une bibliothèque GPL
+            raise Erreur("le module readline (GPL) est dans le programme : ne pas le publier.")
+        # Les chemins qui commencent par une variable (${sys.prefix}...) viennent de Python ou de ses bibliothèques,
+        # dont les licences sont déjà jointes ; les autres viennent du système
+        if bibliotheque.startswith("/"):
+            paquet = paquet_systeme(bibliotheque)
+            if paquet not in PAQUETS_LINUX:
+                raise Erreur(f"bibliothèque imprévue dans le programme : {bibliotheque} (paquet {paquet or 'inconnu'}).\n"
+                             "    Vérifiez sa licence, puis ajoutez son paquet à PAQUETS_LINUX si elle n'est pas sous GPL.")
+            paquets.add(paquet)
+    resultat = []
+    for paquet in sorted(paquets):
+        licence = Path("/usr/share/doc") / paquet / "copyright"
+        if not licence.is_file():
+            raise Erreur(f"licence du paquet {paquet} introuvable : elle ne peut pas être jointe.")
+        resultat.append((f"licences/systeme/{paquet}.txt", licence.read_bytes()))
+    return resultat
+
+
+def creer_archive_linux(version):
+    verifier_programme(PROGRAMME_LINUX)
+    nom = f"SousTitres2000-{version}-linux-x86_64"
+    sortie = DOSSIER / "publication" / f"{nom}.tar.gz"
+    rapport = sortie.parent / RAPPORT_LINUX
+    if not rapport.exists():
+        raise Erreur(f"{RAPPORT_LINUX} absent : lancez compiler.sh, qui le crée.")
+    contenu_archive = contenu_commun(PROGRAMME_LINUX) + licences_systeme(rapport)
+    # tar, et non zip : le programme reste exécutable une fois décompressé
+    with tarfile.open(sortie, "w:gz") as t:
+        for chemin, contenu in contenu_archive:
+            infos = tarfile.TarInfo(f"{nom}/{chemin}")
+            infos.size, infos.mtime = len(contenu), int(datetime.now().timestamp())
+            infos.mode = 0o755 if chemin == PROGRAMME_LINUX else 0o644
+            t.addfile(infos, io.BytesIO(contenu))
+    return annoncer(sortie)
 
 
 def main(arguments):
     try:
         if arguments == ["mpv"]:
             recuperer_mpv()
-        elif len(arguments) == 2 and arguments[0] == "zip" and re.fullmatch(r"[\w.-]+", arguments[1]):
-            creer_archive(arguments[1])
+        elif len(arguments) == 2 and arguments[0] in ("zip", "linux") and re.fullmatch(r"[\w.-]+", arguments[1]):
+            (creer_archive if arguments[0] == "zip" else creer_archive_linux)(arguments[1])
         else:
             print(__doc__)
             return 2

@@ -2,6 +2,7 @@
 
 import hashlib
 import os
+import tarfile
 import unittest
 import zipfile
 from pathlib import Path
@@ -99,6 +100,38 @@ class Publication(AvecDossier):
                 noms = {n.split("/", 1)[1] for n in z.namelist()}
         self.assertEqual(noms, {publication.EXE, "README.md", "LICENSE", "licences/LISEZ-MOI.txt", "licences/Archivo-OFL.txt",
                                 "licences/libmpv-provenance.txt", "licences/bibliotheques/a.txt"})
+
+    def test_archive_linux(self):
+        """Le programme reste exécutable, la licence d'Ubuntu est jointe, une bibliothèque imprévue est refusée."""
+        (self.dossier / "licences").mkdir()
+        (self.dossier / "publication").mkdir()
+        self.creer_projet("reglages.json", "licences/LISEZ-MOI.txt")
+        self.creer(publication.PROGRAMME_LINUX)
+
+        def archiver(*bibliotheques, paquet):
+            lignes = "".join(f'<included_dll source_path="{b}" ignored="no" />' for b in bibliotheques)
+            self.creer(f"publication/{publication.RAPPORT_LINUX}", contenu=f"<rapport>{lignes}</rapport>")
+            with mock.patch.object(publication, "licences_bibliotheques", return_value=[("bibliotheques/a.txt", b"a")]), \
+                    mock.patch.object(publication, "paquet_systeme", return_value=paquet), \
+                    mock.patch.object(Path, "is_file", return_value=True), mock.patch("builtins.print"), \
+                    mock.patch.object(publication, "Path", FauxChemin):
+                return publication.creer_archive_linux("test")
+
+        lecture = Path.read_bytes
+
+        class FauxChemin(type(Path())):     # /usr/share/doc n'existe pas sous Windows
+            def read_bytes(self):
+                return b"licence" if self.name == "copyright" else lecture(self)
+
+        with tarfile.open(archiver("${sys.prefix}/a.so", "/lib/libffi.so.8", paquet="libffi8")) as t:
+            modes = {m.name.split("/", 1)[1]: m.mode for m in t.getmembers()}
+        self.assertEqual(set(modes), {publication.PROGRAMME_LINUX, "README.md", "LICENSE", "licences/LISEZ-MOI.txt",
+                                      "licences/Archivo-OFL.txt", "licences/bibliotheques/a.txt", "licences/systeme/libffi8.txt"})
+        self.assertEqual((modes[publication.PROGRAMME_LINUX], modes["README.md"]), (0o755, 0o644))
+        for bibliotheques, paquet in ((["/lib/libreadline.so.8"], "libreadline8t64"), (["/lib/x.so"], None),
+                                      (["${sys.real_prefix}/lib-dynload/readline.cpython-312.so"], "libffi8"), ([], "libffi8")):
+            with self.subTest(bibliotheques=bibliotheques), self.assertRaises(publication.Erreur):
+                archiver(*bibliotheques, paquet=paquet)
 
     def test_exe_perime(self):
         self.recuperer()

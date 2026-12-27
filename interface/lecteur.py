@@ -14,7 +14,7 @@ from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import QWidget
 
 import journal
-from commun import WINDOWS
+from commun import SORTIES_VIDEO, WINDOWS
 
 DLL_MPV = "libmpv-2.dll"
 DELAI_SAUT = 0.6            # secondes : juste après un saut, l'image n'est pas encore sûre
@@ -107,7 +107,8 @@ class Lecteur(QWidget):
         mpv = charger_mpv()
         if mpv is None:
             return False
-        options = {"vo": os.environ["ST2000_VO"]} if os.environ.get("ST2000_VO") else {}
+        sorties = os.environ.get("ST2000_VO") or SORTIES_VIDEO
+        options = {"vo": sorties} if sorties else {}
         try:
             # Ni sous-titres ni touches de mpv : le recalage en cours est affiché par nous, le clavier reste à Qt
             self.m = mpv.MPV(wid=str(int(self.winId())), hr_seek="yes", sub_auto="no", sid="no", keep_open="yes",

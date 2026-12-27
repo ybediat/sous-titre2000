@@ -4,7 +4,9 @@ LICENCES DE SOUS-TITRES 2000
 Le code de Sous-titres 2000 est sous licence MIT : voir le fichier LICENSE.
 Code source : https://github.com/ybediat/sous-titre2000
 
-SousTitres2000.exe contient aussi les éléments ci-dessous, écrits par d'autres.
+Le programme (SousTitres2000.exe sous Windows, SousTitres2000 sous Linux) contient
+aussi les éléments ci-dessous, écrits par d'autres. Les différences de la version Linux
+sont décrites plus bas.
 Chacun garde sa propre licence. Leurs versions exactes et les fichiers de licence
 fournis par leurs auteurs sont dans le sous-dossier « bibliotheques » de
 l'archive publiée.
@@ -24,8 +26,20 @@ l'archive publiée.
   Nuitka (partie incluse)      AGPL 3 avec exception pour les programmes compilés : dossier « bibliotheques »
   numpy, urllib3, idna, charset-normalizer, chardet, PyYAML              : dossier « bibliotheques »
 
-libmpv
-------
+Version Linux
+-------------
+Elle ne contient ni libmpv (l'utilisateur installe celle de son système), ni la
+bibliothèque OpenMP d'Intel. Elle contient en plus :
+  - libgomp (GCC), sous GPL 3 avec la « GCC Runtime Library Exception », qui permet de la
+    distribuer avec un programme sous une autre licence. Le texte de l'exception est avec
+    les licences de numpy, dans « bibliotheques ». Code source : https://gcc.gnu.org
+  - OpenBLAS (numpy), sous licence BSD : dossier « bibliotheques » ;
+  - quelques bibliothèques d'Ubuntu (OpenSSL, bzip2, expat, libffi, liblzma), dont les
+    licences sont dans le dossier « systeme ». Code source : https://packages.ubuntu.com
+Pour utiliser votre propre version de Qt ou de PySide6 : lancer.sh ou compiler.sh.
+
+libmpv (version Windows)
+------------------------
 Le fichier libmpv-2.dll n'a pas été modifié. Sa provenance et les adresses du code
 source de mpv et de FFmpeg sont dans « libmpv-provenance.txt » (archive publiée).
 Vous pouvez utiliser votre propre version : placez un fichier libmpv-2.dll
@@ -45,11 +59,11 @@ lancez l'application avec lancer.bat ou recompilez-la avec compiler.bat.
 
 Bibliothèques d'Intel
 ---------------------
-Copyright (C) Intel Corporation. Les bibliothèques d'Intel (libiomp5md.dll et la
-partie oneMKL de ctranslate2.dll) sont distribuées sans modification. Leurs
+Copyright (C) Intel Corporation. Les bibliothèques d'Intel (la partie oneMKL de
+CTranslate2 et, sous Windows, libiomp5md.dll) sont distribuées sans modification. Leurs
 licences interdisent de les décompiler, de les désassembler ou de les modifier.
 
 Téléchargés par l'application, absents de l'exe
 -----------------------------------------------
-yt-dlp, ffmpeg et les modèles de traduction sont téléchargés depuis les sites de
+yt-dlp, Deno, ffmpeg et les modèles de traduction sont téléchargés depuis les sites de
 leurs auteurs, après accord de l'utilisateur, et gardent leur propre licence.

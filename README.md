@@ -29,7 +29,15 @@ C'est une version bêta : gardez une copie de vos fichiers, et signalez les prob
 
 Pour obtenir un seul fichier `.exe`, lancez `compiler.bat`. Il faut aussi les Visual Studio Build Tools, et la compilation prend 10 à 20 minutes. L'archive à partager est créée dans le dossier `publication`.
 
-## Linux
+## Linux : version prête à l'emploi (bêta)
+
+Pour Ubuntu 24.04, Debian 13 ou plus récent.
+
+1. Téléchargez l'archive `linux-x86_64.tar.gz` de la dernière version, si elle est proposée, dans la page [Releases](https://github.com/ybediat/sous-titre2000/releases), et décompressez-la dans un dossier à vous.
+2. Installez une seule fois le lecteur vidéo et une petite bibliothèque d'affichage : `sudo apt install libmpv2 libxcb-cursor0`
+3. Lancez `SousTitres2000`.
+
+## Linux : à partir du code
 
 Prévu pour Ubuntu 24.04. Téléchargez le dépôt, puis lancez dans son dossier :
 
@@ -39,9 +47,15 @@ Prévu pour Ubuntu 24.04. Téléchargez le dépôt, puis lancez dans son dossier
 
 Le premier lancement propose d'installer ce qui manque. Pour ajouter l'application au menu : `./lancer.sh --raccourci`.
 
+Pour obtenir un seul fichier à lancer, avec son archive à partager : `bash compiler.sh`.
+
+## Compiler et publier depuis GitHub
+
+Dans l'onglet **Actions** du dépôt, choisissez **Compiler l'application**, puis **Run workflow**, et cochez Linux, Windows et, si vous voulez, la publication d'une version. Les archives sont en bas de la page de la compilation. Le numéro de version est la ligne `set VERSION=` de `compiler.bat` : il faut l'augmenter avant chaque publication.
+
 ## Bon à savoir
 
-- `yt-dlp`, `ffmpeg` et les modèles de traduction hors ligne ne sont pas dans ce dépôt. L'application les télécharge à la première utilisation, après vous avoir demandé votre accord.
+- `yt-dlp`, `Deno` (utilisé par `yt-dlp` pour YouTube), `ffmpeg` et les modèles de traduction hors ligne ne sont pas dans ce dépôt. L'application les télécharge à la première utilisation, après vous avoir demandé votre accord.
 - Avec Google Traduction, le texte des sous-titres est envoyé à Google. En mode hors ligne, il reste sur votre ordinateur.
 - Ne partagez jamais vos fichiers `reglages.json` et `cookies.txt` : un fichier de cookies donne accès à vos comptes.
 - Ne téléchargez que des vidéos que vous avez le droit de copier. L'application ne contourne pas les protections anti-copie (DRM).
@@ -50,4 +64,4 @@ Le premier lancement propose d'installer ce qui manque. Pour ajouter l'applicati
 
 Le code de ce dépôt est sous [licence MIT](LICENSE).
 
-L'exe contient aussi des bibliothèques d'autres auteurs, qui gardent leur propre licence : la liste est dans [licences/LISEZ-MOI.txt](licences/LISEZ-MOI.txt).
+Le programme compilé contient aussi des bibliothèques d'autres auteurs, qui gardent leur propre licence : la liste est dans [licences/LISEZ-MOI.txt](licences/LISEZ-MOI.txt).

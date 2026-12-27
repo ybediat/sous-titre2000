@@ -18,7 +18,7 @@ from telechargement import (
     LANGUE_UTILISATEUR, NOMS_LANGUES, QUALITE_MAX, RE_VO, args_connexion, assembler_mkv, creer_chantier,
     ecrire_reglages, effacer_chantier, encodeurs_disponibles, entrees_playlist, erreur_ytdlp, est_auto,
     executer_ytdlp, lire_reglages, modele_sortie, nom_langue, onglet_videos, pistes_disponibles,
-    renommer_selon_convention, selection_formats, sortir_du_chantier, tri_formats
+    renommer_selon_convention, selection_formats, sortir_du_chantier, telecharger_ytdlp, tri_formats
 )
 from theme import bouton_aide, ChoixMultiple, poser_icone
 
@@ -437,7 +437,7 @@ class OngletTelechargement:
 
         # yt-dlp relit la page avant le premier pourcentage : 5 à 30 s sur YouTube
         poster(("dl_info", "Connexion au site…"))
-        code, lignes = executer_ytdlp(ytdlp, args, arret, ligne)
+        code, lignes = telecharger_ytdlp(ytdlp, args, arret, ligne, lambda texte: poster(("dl_info", texte)))
         fichiers = [Path(l[8:].strip()) for l in lignes if l.startswith("FICHIER ")]
         if code != 0 or not fichiers or not fichiers[-1].exists():
             raise RuntimeError(erreur_ytdlp(lignes, self.connexion[0]))

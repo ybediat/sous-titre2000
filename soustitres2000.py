@@ -1,7 +1,6 @@
 """Sous-titres 2000 : point de départ de l'application (lancer.bat, lancer.sh, compiler.bat)."""
 
 import locale
-import os
 import sys
 from pathlib import Path
 
@@ -9,7 +8,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication
 
-from commun import WINDOWS
+from commun import WINDOWS, preparer_affichage
 from interface import outils_ui
 from interface.fenetre import NOM, Fenetre, surveiller
 from interface.theme import Theme
@@ -17,8 +16,7 @@ from telechargement import effacer_vieux_cookies
 
 
 def main():
-    if not WINDOWS:     # mpv ne sait se poser dans une fenêtre que par X11 (XWayland au besoin)
-        os.environ.setdefault("QT_QPA_PLATFORM", "xcb")
+    preparer_affichage()    # mpv ne sait se poser dans une fenêtre que par X11
     if WINDOWS:     # barre des tâches : l'icône de l'application, pas celle de Python
         try:
             import ctypes

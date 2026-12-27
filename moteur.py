@@ -19,7 +19,7 @@ from telechargement import (
     ecrire_reglages, effacer_chantier, encodeur_auto, encodeurs_disponibles, entrees_playlist, erreur_ytdlp, est_auto,
     executer, executer_ytdlp, installer_outils, lire_reglages, modele_sortie, nom_langue, noter_telecharge, onglet_videos,
     outil_ytdlp, pistes_disponibles, renommer_selon_convention, selection_formats, sortir_du_chantier, sous_titres_voulus,
-    traiter_video_locale, tri_formats
+    telecharger_ytdlp, traiter_video_locale, tri_formats
 )
 from traduction import (
     HORS_LIGNE_DISPONIBLE, MOTEUR_HORS_LIGNE, TOUS_LES_SUBSTITUTS, Cadence, Traducteur, TropDeRequetes, chaine_modeles,
@@ -211,7 +211,7 @@ class Moteur:
 
         # yt-dlp relit la page avant le premier pourcentage : 5 à 30 s sur YouTube
         suivi.dire("Connexion au site…")
-        code, lignes = executer_ytdlp(ytdlp, args, arret, ligne)
+        code, lignes = telecharger_ytdlp(ytdlp, args, arret, ligne, suivi.dire)
         fichiers = [Path(l[8:].strip()) for l in lignes if l.startswith("FICHIER ")]
         if code != 0 or not fichiers or not fichiers[-1].exists():
             raise RuntimeError(erreur_ytdlp(lignes, self.connexion[0]))

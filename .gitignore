@@ -30,6 +30,7 @@ _telechargement_*/
 outils/
 modeles/
 *.exe
+/SousTitres2000
 *.dll
 
 # --- Publication (créés par compiler.bat) ---
@@ -40,6 +41,7 @@ publication/
 __pycache__/
 *.pyc
 .venv/
+.venv-compilation/
 *.build/
 *.dist/
 *.onefile-build/
