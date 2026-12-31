@@ -25,7 +25,7 @@ cd /d "%~dp0"
 
 set SOURCE=soustitres2000.py
 set SORTIE=SousTitres2000.exe
-set VERSION=0.1.0
+set VERSION=0.1.2
 
 echo.
 echo [1/5] Mise a jour de Nuitka, installation de PySide6 s'il manque...
